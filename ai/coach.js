@@ -510,6 +510,7 @@
     legend: L("Green = correct · Orange = harakat · Red = letter or missing", "سبز = درست · نارنجی = حرکت · سرخ = حرف یا چھوٹا ہوا", "हरा = सही · नारंगी = हरकत · लाल = हर्फ़ या छूटा"),
     note: L("The AI listens to your voice and checks words, letters and harakat. It needs internet. Very fine rules (exact length of ghunnah) are best checked by listening to the qari again.", "AI آپ کی آواز سن کر الفاظ، حروف اور حرکات جانچتا ہے۔ انٹرنیٹ ضروری ہے۔ بہت باریک قواعد (غنہ کی ٹھیک مقدار) کے لیے قاری کو دوبارہ سنیں۔", "AI आपकी आवाज़ सुनकर लफ़्ज़, हुरूफ़ और हरकात जाँचता है। इंटरनेट ज़रूरी है। बहुत बारीक क़ायदों (ग़ुन्ना की सही मिक़दार) के लिए क़ारी को फिर सुनिए।"),
     perfect: L("Mashallah! Not a single mistake. Recite it once more to make it strong.", "ماشاء اللہ! ایک بھی غلطی نہیں۔ پکا کرنے کے لیے ایک بار اور پڑھیں۔", "माशा अल्लाह! एक भी ग़लती नहीं। पक्का करने के लिए एक बार और पढ़िए।"),
+    rules: L("Tajweed rules", "تجوید کے قواعد", "तजवीद के क़ायदे"), ruleHint: L("Pick a rule, then an ayah that has it. The Ustad checks that rule too.", "قاعدہ چنیں، پھر اس کی آیت۔ استاد اسی قاعدے کو بھی جانچتا ہے۔", "क़ायदा चुनिए, फिर उसकी आयत। उस्ताद उसी क़ायदे को भी जाँचता है।"), ruleSay: L("Rule", "قاعدہ", "क़ायदा"),
     fixFirst: L("Fix the first mistake first, then recite again.", "پہلے پہلی غلطی ٹھیک کریں، پھر دوبارہ پڑھیں۔", "पहले पहली ग़लती ठीक कीजिए, फिर दोबारा पढ़िए।")
   };
   const sx = k => P(SBX[k]);
@@ -520,7 +521,9 @@
 .sbk .sbrow{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;align-items:center}.sbk .sbrow small{color:var(--mut);font-size:12px;letter-spacing:.04em;margin-inline-end:2px}
 .sbk .sbc{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:3px 14px;font:400 22px/1.7 "Amiri Quran","Noto Naskh Arabic",serif;color:var(--gold2);position:relative;transition:transform .15s,border-color .15s}
 .sbk .sbc.q{font-size:17px}.sbk .sbc.on{background:rgba(227,170,60,.2);border-color:var(--gold);box-shadow:0 0 0 3px rgba(227,170,60,.22)}.sbk .sbc:active{transform:scale(.96)}
-.sbk .sbc i{position:absolute;top:-6px;inset-inline-end:-2px;font:700 10px Outfit,system-ui;font-style:normal;background:var(--ok);color:#06210f;border-radius:999px;padding:1px 6px}
+.sbk .sbc i.bd{position:absolute;top:-6px;inset-inline-end:-2px;font:700 10px Outfit,system-ui;font-style:normal;background:var(--ok);color:#06210f;border-radius:999px;padding:1px 6px}
+.sbk .sbc.sbrl{font-family:inherit;font-size:14px;line-height:1.9;color:var(--fg);padding:4px 14px}.sbk .sbrule b{font-size:16px}
+.sbk .sbrule{margin:4px 0 10px;padding:10px 12px;border-radius:16px;border:1px dashed var(--gold);background:rgba(227,170,60,.07)}.sbk .sbrule p{margin:4px 0 8px;font-size:14px;line-height:1.7}
 .sbk .sbmore{font-size:13px;color:var(--cg,#2cc4f2)}
 .sbk .sbt{margin:12px 0;padding:14px 12px;border-radius:20px;border:1px solid var(--line);background:rgba(150,120,60,.09);text-align:center}
 .sbk .sbt .lab{font-size:12px;color:var(--mut);letter-spacing:.05em;text-transform:uppercase}
@@ -558,17 +561,26 @@
   function mountSabak(root, LB) {
     if (!root || !LB || root.querySelector(".sbk")) return;
     if (!$("#sbk-css")) { const st = document.createElement("style"); st.id = "sbk-css"; st.textContent = SB_CSS; document.head.appendChild(st); }
-    const S = { tgt: null, busy: false, run: 0, sayEl: null, res: null, kind: "w", idx: 0 };
+    const S = { tgt: null, busy: false, run: 0, sayEl: null, res: null, kind: "w", idx: 0, rule: 0 };
     const bestOf = () => { try { return LS.get("qsai-sabak-best", {}) || {}; } catch (e) { return {}; } };
-    const keyOf = (kind, i) => kind === "w" ? "w" + i : "a" + QUICK[i][0] + ":" + QUICK[i][1];
+    const RL = { sets: null }; fetch("data/rules.json?v=1").then(r => r.json()).then(j => { RL.sets = j.sets; paintChips(); }).catch(() => {});
+    const ruleAy = () => (RL.sets && RL.sets[S.rule] ? RL.sets[S.rule].ay : []);
+    const keyOf = (kind, i) => kind === "w" ? "w" + i : kind === "r" ? "r" + (RL.sets && RL.sets[S.rule] ? RL.sets[S.rule].id : "") + ":" + i : "a" + QUICK[i][0] + ":" + QUICK[i][1];
     const host = document.createElement("section"); host.className = "sbk"; host.id = "sabak"; root.appendChild(host);
     const q = s => host.querySelector(s), qa = s => [...host.querySelectorAll(s)];
     function paintChips() {
       const bs = bestOf();
-      const chip = (kind, i, label, cls) => { const b = bs[keyOf(kind, i)]; return `<button class="sbc ${cls || ""}${S.kind === kind && S.idx === i ? " on" : ""}" data-k="${kind}" data-i="${i}">${label}${b >= 97 ? `<i>⭐</i>` : ""}</button>`; };
+      const chip = (kind, i, label, cls) => { const b = bs[keyOf(kind, i)]; return `<button class="sbc ${cls || ""}${S.kind === kind && S.idx === i ? " on" : ""}" data-k="${kind}" data-i="${i}">${label}${b >= 97 ? `<i class="bd">⭐</i>` : ""}</button>`; };
       q(".sbpick").innerHTML = `<div class="sbrow"><small>${sx("words")}</small>${LAB_WORDS.map((w, i) => chip("w", i, esc(disp(w[0])))).join("")}</div>
-        <div class="sbrow"><small>${sx("ayahs")}</small>${QUICK.map((a, i) => chip("a", i, esc(a[2]), "q")).join("")}<a class="sbmore" href="#coach=a">${sx("more")}</a></div>`;
+        <div class="sbrow"><small>${sx("ayahs")}</small>${QUICK.map((a, i) => chip("a", i, esc(a[2]), "q")).join("")}<a class="sbmore" href="#coach=a">${sx("more")}</a></div>${rulesHTML()}`;
       qa(".sbc").forEach(b => b.onclick = () => select(b.dataset.k, +b.dataset.i));
+      qa(".sbrl").forEach(b => b.onclick = () => { S.rule = +b.dataset.r; if (S.kind !== "r") S.idx = 0; S.kind = "r"; paintChips(); select("r", S.kind === "r" ? 0 : 0); });
+    }
+    function rulesHTML() {
+      if (!RL.sets) return "";
+      const set = RL.sets[S.rule], bs = bestOf();
+      return `<div class="sbrow"><small>${sx("rules")}</small>${RL.sets.map((r, i) => `<button class="sbc q sbrl${S.kind === "r" && S.rule === i ? " on" : ""}" data-r="${i}">${r.ico} ${esc(P(r.n))}</button>`).join("")}</div>` +
+        (S.kind === "r" ? `<div class="sbrule"><b>${set.ico} ${esc(P(set.n))}</b><p>${esc(P(set.d))}</p><div class="sbrow">${set.ay.map((a, i) => { const b = bs["r" + set.id + ":" + i]; return `<button class="sbc q${S.idx === i ? " on" : ""}" data-k="r" data-i="${i}">${a[0]}:${a[1]}${b >= 97 ? '<i class="bd">⭐</i>' : ""}</button>`; }).join("")}</div></div>` : `<p class="mini" style="margin:0 0 6px;color:var(--mut);font-size:12px">${sx("ruleHint")}</p>`);
     }
     host.innerHTML = `<h3>🎙️ ${sx("title")}</h3><p class="sbsub">${sx("sub")}</p><div class="sbpick"></div>
       <div class="sbt"><div class="lab">${sx("say")}</div><div class="sbtw" id="sbtw"></div><div class="sbacts"><button class="btn sm cy" id="sbq">🔊 ${sx("qari")}</button><button class="btn sm" id="sbw">🎬 ${sx("watch")}</button></div></div>
@@ -586,9 +598,10 @@
         const [txt, s, a, w] = LAB_WORDS[i]; let word = txt; try { word = (await ayahWords(s, a))[w - 1] || txt; } catch (e) {}
         S.tgt = { kind: "word", words: [word], refUrl: QARI_WORD(s, a, w), clip: [{ s, a, w }], label: word, ref: { s, a, w }, text: txt };
       } else {
-        const [s, a] = QUICK[i]; let words = []; try { words = await ayahWords(s, a); } catch (e) {}
+        const [s, a] = kind === "r" ? (ruleAy()[i] || QUICK[0]) : QUICK[i]; let words = []; try { words = await ayahWords(s, a); } catch (e) {}
         S.tgt = { kind: "ayah", words, refUrl: QARI_AYAH(s, a), clip: [{ s, a }], label: words.join(" "), ref: { s, a } };
       }
+      if (kind === "r") paintChips();
       q("#sbtw").innerHTML = S.tgt.words.map((w, k) => `<span class="sbw" data-k="${k}">${esc(disp(w))}</span>`).join("");
       q("#sbw").hidden = S.tgt.kind !== "word";
     }
@@ -641,7 +654,7 @@
       qa("#sbres [data-3d]").forEach(b => b.onclick = () => { LB.say(b.dataset["3d"]); LB.el.scrollIntoView({ behavior: "smooth", block: "center" }); });
       qa("#sbres [data-q]").forEach(b => b.onclick = () => { LB.stop(); playQari([{ s: tgt.ref.s, a: tgt.ref.a, w: +b.dataset.q }], b); });
       q("#sbre").onclick = () => { q("#sbres").innerHTML = ""; qa(".sbw").forEach(e => e.className = "sbw"); attempt(); };
-      const nx = q("#sbnx"); if (nx) nx.onclick = () => { const L2 = S.kind === "w" ? LAB_WORDS.length : QUICK.length; select(S.kind, (S.idx + 1) % L2); q("#sbtw").scrollIntoView({ behavior: "smooth", block: "center" }); };
+      const nx = q("#sbnx"); if (nx) nx.onclick = () => { const L2 = S.kind === "w" ? LAB_WORDS.length : S.kind === "r" ? ruleAy().length : QUICK.length; select(S.kind, (S.idx + 1) % L2); q("#sbtw").scrollIntoView({ behavior: "smooth", block: "center" }); };
       qa(".sbw").forEach((e, i) => e.onclick = () => { const c = q(`.sbi[data-w="${i}"]`); if (!c) return; c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.add("hl"); e.classList.add("hl"); setTimeout(() => { c.classList.remove("hl"); e.classList.remove("hl"); }, 1500); });
       box.scrollIntoView({ behavior: "smooth", block: "nearest" });
       if (!r.pass && !r.unsure && LS.get("qsai-coach-tts", true)) { const nm = issueNames(r); nm.length && setTimeout(() => S.run && playNames(nm.slice()), 700); }
