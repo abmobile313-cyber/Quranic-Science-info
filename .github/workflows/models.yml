@@ -39,7 +39,10 @@ jobs:
       - name: Pack
         run: |
           mkdir -p out
-          cd m/wbase && tar cf ../../out/whisper-base-ar-quran.tar . && cd ../..
+          cd m/wbase && tar cf ../../out/whisper-base-ar-quran.tar --exclude=.cache . && cd ../..
+          for f in config.json generation_config.json preprocessor_config.json tokenizer.json tokenizer_config.json added_tokens.json special_tokens_map.json normalizer.json vocab.json merges.txt; do cp m/wbase/$f out/wb-$f; done
+          cp m/wbase/onnx/encoder_model_quantized.onnx out/wb-encoder_model_quantized.onnx
+          cp m/wbase/onnx/decoder_model_merged_quantized.onnx out/wb-decoder_model_merged_quantized.onnx
           cp m/w2v-onnx/model_quantized.onnx out/w2v-quran-phon-q8.onnx
           cp m/w2v/vocab.json out/w2v-vocab.json; cp m/w2v/preprocessor_config.json out/w2v-preprocessor.json
           ls -la out
