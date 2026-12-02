@@ -879,7 +879,7 @@ function setOk(i0, i1) {
   }
 }
 function clearAyahMarks(ai) {
-  const y = AY[ai]; for (let i = y.first; i <= y.last; i++) { const w = SC[i]; okSet.delete(w.loc); const e = q(w.loc); if (e) e.classList.remove('ok', 'bad'); const m = q(locOf(w.s, w.a, w.w + 1)); if (m && m.classList.contains('mk')) { okSet.delete(m.dataset.loc); m.classList.remove('ok'); } }
+  const y = AY[ai]; for (let i = y.first; i <= y.last; i++) { const w = SC[i]; okSet.delete(w.loc); const e = q(w.loc); if (e) e.classList.remove('ok', 'bad', 'dbt', 'hk'); const m = q(locOf(w.s, w.a, w.w + 1)); if (m && m.classList.contains('mk')) { okSet.delete(m.dataset.loc); m.classList.remove('ok'); } }
 }
 /* where the Hafiz stopped last time — mic starts from here again */
 function savePos(ai) { const y = AY[ai]; if (!y) return; const st = A.st(); if (!st.hlast || st.hlast.s !== y.s || st.hlast.a !== y.a) { st.hlast = { s: y.s, a: y.a }; A.save(); } if (hz.on) snapSave(ai); }
@@ -914,7 +914,61 @@ function hzResumeSnap() {
   hzStart(o.ai, Object.assign({}, o.plan), o.daur || 1);
 }
 const posAi = () => Math.min(hz.tr.p, SC.length - 1);
+/* ---------- AI Ustad (Build 39): phrase-level follow-along ----------
+   Each recognised phrase is ALIGNED with the expected text (FahmHafiz.Tracker.align). A word the model
+   swallowed (fast Hafiz, phrase cut) is only a quiet doubt; a real skip of 3+ words or a clearly different
+   Quran word is marked red with a beep while the recitation continues. Nothing stops the Hafiz except going
+   to a completely different place (or the "stop on mistake" setting). */
+function aiBusy() { try { const a = FahmASR.activity(); return a.voiceAgo < Math.max(2200, silOf() * 1000 - 400) || a.pending > 0 || a.live; } catch (e) { return false; } }
+function dbtMark(a, b) { for (let i = a; i < Math.min(b, SC.length); i++) { const e = q(SC[i].loc); if (e && !e.classList.contains('ok')) e.classList.add('dbt'); } }
+function aiRollback(ic) { const p1 = hz.tr.p; for (let i = ic.p0; i < p1; i++) { const w = SC[i]; if (!w) continue; okSet.delete(w.loc); const e = q(w.loc); if (e) e.classList.remove('ok'); } hz.cur.words = Math.max(0, hz.cur.words - (p1 - ic.p0)); hz.tr.p = ic.p0; }
+function aiAfterMove(p0) { if (hz.tr.p !== p0) { const w = SC[posAi()]; if (w) { ensureLoc(w.loc); markNext(); savePos(w.ai); if (hz.own) ownAdvance(w.ai); } } }
+function onHeardAI(idx, text, fin) {
+  if (!hz.on || hz.busy || !hz.tr) return; hz.lastRes = Date.now();
+  const raw = String(text || '').trim().split(/\s+/).filter(Boolean), toks = raw.map(H.norm).filter(Boolean); if (!toks.length) return;
+  hz.lastAct = Date.now(); hz.icom = hz.icom || {}; const ic = hz.icom[idx], p0 = hz.tr.p;
+  const same = (a, b) => a.length && a.every((t, j) => b[j] === t);
+  if (!fin) {
+    let start = 0; if (ic) { if (same(ic.toks, toks)) start = ic.toks.length; else if (ic.toks.length) { aiRollback(ic); ic.toks = []; } }
+    const cur = hz.icom[idx] || (hz.icom[idx] = { p0: hz.tr.p, toks: [] });
+    const r = hz.tr.prefix(toks.slice(start)); if (r.to > r.from) { setOk(r.from, r.to); rakatTick(r.from, r.to); hz.cur.words += r.to - r.from; }
+    cur.toks = toks.slice(0, start + r.used); aiAfterMove(p0); return;
+  }
+  let rest = toks; if (ic) { if (same(ic.toks, toks)) rest = toks.slice(ic.toks.length); else if (ic.toks.length) aiRollback(ic); delete hz.icom[idx]; }
+  const pA = hz.tr.p;
+  let r = hz.tr.align(rest);
+  /* lost: maybe a bigger skip forward (or a re-read further back) inside the planned range */
+  if (r.ev.length === 1 && r.ev[0].t === 'lost' && rest.length >= 2) {
+    let j = -1; for (let s = 0; s + 1 < rest.length && j < 0; s++) { const k = hz.tr.jumpTo(rest.slice(s, s + 2)); if (k >= AY[hz.fi].first && k < hz.tr.lim) j = k - s; }
+    if (j >= 0 && j !== hz.tr.p) {
+      if (j > hz.tr.p) { const ev0 = { t: 'mistake', idx: hz.tr.p, kind: 'skip', n: j - hz.tr.p }; hz.tr.p = j; if (!flowOn() && ev0.n >= 3) { hz.tr.p = ev0.idx; hzMistake(ev0); return; } if (ev0.n >= 3) hzFlowMistake(ev0, true); else { dbtMark(ev0.idx, j); hz.cur.soft.push({ ai: SC[ev0.idx].ai, idx: ev0.idx, kind: 'skip', n: ev0.n, heard: [], t: Date.now() - hz.cur.t0, abs: Date.now(), mic: 1 }); } }
+      else { for (let i = Math.max(0, j); i < hz.tr.p; i++) { const w = SC[i]; okSet.delete(w.loc); const e = q(w.loc); if (e) e.classList.remove('ok', 'bad', 'dbt'); } hz.cur.backs = (hz.cur.backs || 0) + 1; hz.tr.p = Math.max(AY[hz.fi].first, j); }
+      r = hz.tr.align(rest);
+    }
+  }
+  for (const ev of r.ev) {
+    const w = SC[ev.idx], now = Date.now();
+    if (ev.t === 'ok') { setOk(ev.from, ev.to); rakatTick(ev.from, ev.to); hz.cur.words += ev.to - ev.from; hz.lostN = 0; if (hz.retry) for (const k in hz.retry) if (+k >= ev.from && +k < ev.to) delete hz.retry[k]; }
+    else if (ev.t === 'soft') { if (w) hz.cur.soft.push({ ai: w.ai, idx: ev.idx, kind: ev.kind, n: 0, heard: ev.heard, letters: ev.letters, t: now - hz.cur.t0, abs: now }); }
+    else if (ev.t === 'miss') {
+      if (ev.n >= 3) { const e2 = { t: 'mistake', idx: ev.idx, kind: 'skip', n: ev.n }; if (!flowOn()) { hz.tr.p = ev.idx; hzMistake(e2); return; } hzFlowMistake(e2, true); }
+      else { dbtMark(ev.idx, ev.idx + ev.n); hz.cur.soft.push({ ai: w.ai, idx: ev.idx, kind: 'skip', n: ev.n, heard: [], t: now - hz.cur.t0, abs: now, mic: 1 }); }
+    }
+    else if (ev.t === 'sub') {
+      const real = !ev.close && realDiffer(ev.heard, w);
+      if (real) { const e2 = { t: 'mistake', idx: ev.idx, kind: 'wrong', heard: ev.heard }; if (!flowOn()) { hz.tr.p = ev.idx; hzMistake(e2); return; } hzFlowMistake(e2, true); }
+      else { dbtMark(ev.idx, ev.idx + 1); hz.cur.soft.push({ ai: w.ai, idx: ev.idx, kind: 'wrong', n: 0, heard: ev.heard, t: now - hz.cur.t0, abs: now, mic: 1 }); }
+    }
+    else if (ev.t === 'back') { for (let i = ev.to; i < ev.from; i++) { const x = SC[i]; if (!x) continue; okSet.delete(x.loc); const e = q(x.loc); if (e) e.classList.remove('ok', 'bad', 'dbt'); } hz.cur.backs = (hz.cur.backs || 0) + 1; hzStatus('backF', 'ok'); setTimeout(() => { if (hz.on && !hz.busy) hzStatus('listen'); }, 1400); }
+    else if (ev.t === 'jump') { const t = SC[ev.to]; if (t && w && t.ai !== w.ai) { hz.tr.p = pA; hzMistake({ t: 'mistake', idx: ev.idx, kind: 'jump', to: ev.to, heard: ev.heard }); return; } }
+    else if (ev.t === 'lost') { hz.lostN = (hz.lostN || 0) + 1; if (hz.lostN === 3 && !hz.cur.lostWarned) { hz.cur.lostWarned = true; A.toast(L3('AI استاد کو آپ کی آواز صاف سمجھ نہیں آ رہی — فون منہ کے قریب رکھیں، یا شاید آپ کسی اور جگہ سے پڑھ رہے ہیں۔', 'AI Ustad ko aawaz saaf samajh nahin aa rahi — phone munh ke qareeb rakhein, ya shayad aap kisi aur jagah se padh rahe hain.', 'AI Ustad cannot follow clearly — hold the phone closer, or you may be reciting from another place.'), 6000); } }
+    else if (ev.t === 'end') { hzDaurEnd(); return; }
+  }
+  if (fin) setTimeout(() => harakatNotes(raw, pA), 0);
+  aiAfterMove(p0);
+}
 function onHeard(idx, text, fin) {
+  if (String(idx).charAt(0) === 'a') return onHeardAI(idx, text, fin);
   if (!hz.on || hz.busy || !hz.tr) return; hz.lastRes = Date.now();
   const toks = String(text || '').trim().split(/\s+/).map(H.norm).filter(Boolean);
   let done = hz.proc[idx] || 0;
@@ -1257,7 +1311,7 @@ async function hzStart(fromAi, plan, daur0) {
   hz.on = true; hz.want = true; hz.started = Date.now(); wakeOn(); hz.rakat = 0;
   { const S0 = A.st(); if (S0.hzTr !== false && S0.trw) { S0.trwWas = 1; S0.trw = false; A.save(); } try { speechSynthesis.cancel(); } catch (e) { } }
   $('#rrep').hidden = true; $('#rhz').hidden = false; $('#rhHold').hidden = !hz.own; $('#rhHold').textContent = '⏸ ' + R('myHold'); $('#rhMode').textContent = R(st.hmode); $('#rMic').classList.add('on'); $('#rpage').classList.toggle('mem', st.hmode === 'mem');
-  clearInterval(hz.sil); hz.sil = setInterval(() => { if (hz.on && !hz.busy && Date.now() - hz.lastAct > silOf() * 1000 && Date.now() - (hz.lastRes || 0) > 1800) hzLukma(); }, 250);
+  clearInterval(hz.sil); hz.sil = setInterval(() => { if (hz.on && !hz.busy && Date.now() - hz.lastAct > silOf() * 1000 && Date.now() - (hz.lastRes || 0) > 1800 && !(hz.ai && aiBusy())) hzLukma(); }, 250);
   recBegin();
   hzBeginDaur(hz.startAi);
 }
@@ -1286,7 +1340,7 @@ function hzDaurEnd() {
 function recBegin() {
   try { if (hz.rec) recEnd(); } catch (e) { } hz.rec = null; hz.recBuf = null;
   if (!navigator.mediaDevices || !window.MediaRecorder) { if (hz.own) A.toast(R('myNoMic'), 4500); return; }
-  if (!hz.own && ((A.st().hrec || 'off') !== 'on' || hz.native)) return;
+  if (!hz.own && ((A.st().hrec || 'off') !== 'on' || (hz.native && !hz.ai))) return;
   navigator.mediaDevices.getUserMedia({ audio: true }).then(str => {
     if (!hz.on) { str.getTracks().forEach(t => t.stop()); return; }
     let mr; try { mr = hz.own ? new MediaRecorder(str, { audioBitsPerSecond: 32000 }) : new MediaRecorder(str); } catch (e) { mr = new MediaRecorder(str); }
@@ -1470,6 +1524,21 @@ function periodLabel(m, a, b) {
 function bucketOf(m, a, t) { const d = new Date(t); if (m === 'day') return d.getHours(); if (m === 'week') return (d.getDay() + 6) % 7; if (m === 'month') return d.getDate() - 1; return d.getMonth(); }
 function bucketN(m, a) { if (m === 'day') return 24; if (m === 'week') return 7; if (m === 'month') return new Date(new Date(a).getFullYear(), new Date(a).getMonth() + 1, 0).getDate(); return 12; }
 function bucketLbl(m, a, i) { if (m === 'day') return i % 6 === 0 ? String(i) : ''; if (m === 'week') { try { return new Date(a + i * 864e5).toLocaleDateString(undefined, { weekday: 'narrow' }); } catch (e) { return ''; } } if (m === 'month') return (i + 1) % 5 === 0 || i === 0 ? String(i + 1) : ''; try { return new Date(new Date(a).getFullYear(), i, 1).toLocaleDateString(undefined, { month: 'narrow' }); } catch (e) { return ''; } }
+/* Build 39: streak, daily goal and the whole-Quran hifz map (like Tarteel's progress), from the saved rounds */
+function progHtml() {
+  const lg = hlLoad(), st = A.st(), goal = st.hgoal || 20, day = t => new Date(t).setHours(0, 0, 0, 0), today = day(Date.now());
+  const ays = r => { const a = AYI[r.f], b = AYI[r.t]; return a != null && b != null ? b - a + 1 : 0; };
+  const dset = new Set(lg.r.map(r => day(r.at))); let k = dset.has(today) ? today : today - 864e5, streak = 0;
+  while (dset.has(k)) { streak++; k = new Date(k - 12 * 36e5).setHours(0, 0, 0, 0); }
+  const done = lg.r.filter(r => day(r.at) === today).reduce((s, r) => s + ays(r), 0), pct = Math.min(100, Math.round(done * 100 / goal));
+  const cov = new Map(); lg.r.forEach(r => { if ((r.cp || 0) < 80) return; const a = AYI[r.f], b = AYI[r.t]; if (a == null || b == null) return; for (let i = a; i <= b; i++) { const y = AY[i]; if (!cov.has(y.s)) cov.set(y.s, new Set()); cov.get(y.s).add(y.a); } });
+  const cnt = {}; AY.forEach(y => { cnt[y.s] = (cnt[y.s] || 0) + 1; });
+  let tot = 0; const cells = []; for (let su = 1; su <= 114; su++) { const n = cov.has(su) ? cov.get(su).size : 0, p = cnt[su] ? Math.round(n * 100 / cnt[su]) : 0; tot += n; cells.push(`<button class="hm${p >= 100 ? ' f' : p > 0 ? ' p' : ''}" style="--p:${p}%" data-gs="${su}" title="${esc(surahName(su))} ${p}%">${nu(su)}</button>`); }
+  const L = (u, r, e) => L3(u, r, e);
+  return `<div class="hprog"><div class="hpr1"><span class="hstk">🔥 <b>${nu(streak)}</b> <small>${esc(L('دن مسلسل', 'din lagataar', 'day streak'))}</small></span>` +
+    `<button class="hgoal" data-sg="1"><span>${esc(L('آج کا ہدف', 'Aaj ka hadaf', "Today's goal"))}: <b>${nu(done)}/${nu(goal)}</b> ${esc(L('آیات', 'ayaat', 'ayat'))}</span><i style="width:${pct}%"></i></button></div>` +
+    `<details class="rd"><summary>🗺 ${esc(L('حفظ کا نقشہ', 'Hifz ka naqsha', 'Hifz map'))} · <b>${nu(tot)}</b>/${nu(AY.length)} ${esc(L('آیات صاف سنائیں', 'ayaat saaf sunayi', 'ayat recited clean'))}</summary><p class="pn">${esc(L('سبز = پوری سورت 80%+ صحت سے سنائی۔ کسی سورت کو دبائیں تو وہ کھل جائے گی۔', 'Hara = poori surah 80%+ sehat se sunayi. Kisi surah ko dabayein to woh khul jayegi.', 'Green = whole surah recited with 80%+ accuracy. Tap a surah to open it.'))}</p><div class="hmap">${cells.join('')}</div></details></div>`;
+}
 function statsHtml() {
   const { m, o } = STM, [a, b] = periodRange(m, o), lg = hlLoad(), R0 = lg.r.filter(x => x.at >= a && x.at < b), E0 = lg.e.filter(x => x.at >= a && x.at < b);
   const nB = bucketN(m, a), bars = new Array(nB).fill(0), brd = new Array(nB).fill(0);
@@ -1487,7 +1556,7 @@ function statsHtml() {
     return `<details class="rd"><summary><span class="rtm">⏱ ${esc(clk(r.at))}</span> <b>${esc(R('daur'))} ${nu(r.n)}</b> · ${esc(surahName(+r.f.split(':')[0]) + ' ' + nu(+r.f.split(':')[1]))} → ${esc(surahName(+r.t.split(':')[0]) + ' ' + nu(+r.t.split(':')[1]))} · <b>${nu(r.cp)}%</b><span class="rk bad">${nu(r.h)}</span><span class="rk warn">${nu(r.st)}</span><span class="rk dbt">${nu(r.d)}</span><span class="rk tj">${nu(r.tj)}</span></summary>${evs.length ? evs.map(evRow).join('') : `<p class="pn">✓ ${esc(R('clean'))}</p>`}</details>`; }).join('') + (hkDays[k] ? `<details class="rd" open><summary>☪ ${esc(R('hkBad'))} · ${nu(hkDays[k].length)}</summary>${hkDays[k].map(evRow).join('')}</details>` : '') + '</div>').join('');
   const hist = (() => { let h = []; try { h = JSON.parse(localStorage.getItem('fahm.hist') || '[]'); } catch (e) { } const nm = loc => { const [s, a2] = loc.split(':').map(Number); return surahName(s) + ' ' + nu(a2); };
     return h.length ? `<div class="rs"><h5><i>🗂</i>${esc(R('sReports'))}</h5>${h.map((x, i) => `<button class="po" data-hi="${i}">${esc(dstr(x.at))} ${esc(clk(x.at))} · ${esc(nm(x.names[0]))} → ${esc(nm(x.names[1]))} · ${nu(x.all.length)}×</button>`).join('')}</div>` : ''; })();
-  return `<div class="rrin"><h4>📊 ${esc(R('sTitle'))}</h4><div class="rtabs">${tab('day', R('sDay'))}${tab('week', R('sWeek'))}${tab('month', R('sMonth'))}${tab('year', R('sYear'))}</div>` +
+  return `<div class="rrin"><h4>📊 ${esc(R('sTitle'))}</h4>${progHtml()}<div class="rtabs">${tab('day', R('sDay'))}${tab('week', R('sWeek'))}${tab('month', R('sMonth'))}${tab('year', R('sYear'))}</div>` +
     `<div class="rnav"><button class="po sm" data-so="-1">‹</button><b>${esc(periodLabel(m, a, b))}</b><button class="po sm" data-so="1" ${o >= 0 ? 'disabled' : ''}>›</button></div>` +
     (R0.length ? `<div class="rchips">${[['neu', nu(R0.length), R('sRounds')], ['ok', nu(avg) + '%', R('avgClean')], ['bad', nu(sum('h')), R('hard')], ['warn', nu(sum('st')), R('stall')], ['dbt', nu(sum('d')), R('doubt')], ['tj', nu(sum('tj')), R('tjDoubt')], ['neu', (mins || '<1'), R('sMin')]].map(c => `<span class="rch ${c[0]}"><b>${c[1]}</b><small>${esc(c[2])}</small></span>`).join('')}</div>${chart}` + section(R('sTop'), topH, 'bad', '⛔') + section(R('sTimeline'), line, '', '🕒') : `<p class="pn">${esc(R('sNone'))}</p>${line ? section(R('sTimeline'), line, '', '🕒') : ''}`) + hist +
     `<button class="po" data-rn="close">${esc(R('close'))}</button></div>`;
@@ -1744,6 +1813,8 @@ function init(api) {
     const m1 = e.target.closest('[data-hm]'); if (m1) { playMine(+m1.dataset.hm); return; }
     const hkm = e.target.closest('[data-hkm]'); if (hkm) { const k0 = hkm.dataset.hkk, v0 = hkm.dataset.hkm, on = HKM[k0] === v0; hkMark(k0, on ? '' : v0); const row = hkm.parentNode; row.querySelectorAll('.hkb').forEach(x => x.classList.toggle('on', !on && x.dataset.hkm === v0)); return; }
     const sm = e.target.closest('[data-sm]'); if (sm) { STM = { m: sm.dataset.sm, o: 0 }; showStats(); return; }
+    const sg = e.target.closest('[data-sg]'); if (sg) { const st = A.st(), G = [10, 20, 30, 50, 100, 5]; st.hgoal = G[(G.indexOf(st.hgoal || 20) + 1) % G.length]; A.save(); showStats(); return; }
+    const gs = e.target.closest('[data-gs]'); if (gs) { $('#rrep').hidden = true; openAt(+gs.dataset.gs, 1); return; }
     const so = e.target.closest('[data-so]'); if (so) { if (!so.disabled) { STM.o = Math.min(0, STM.o + +so.dataset.so); showStats(); } return; }
     const hi2 = e.target.closest('[data-hi]'); if (hi2) { let h = []; try { h = JSON.parse(localStorage.getItem('fahm.hist') || '[]'); } catch (x) { } const x = h[+hi2.dataset.hi]; if (x) { if (x.lay && x.lay !== lay) relayout(x.lay); showFinal(x.all, x.meta, true); } return; }
     const b = e.target.closest('[data-rn]'); if (!b) return; const k = b.dataset.rn;
@@ -1836,7 +1907,7 @@ window.FahmReader = {
   gotoSurah: s => { if (!open) return; stopAudio(); if (hz.on) hzStop(); const w = SC.find(x => x.s === s); if (w) { goPage(LP[w.loc]); } },
   back: () => { if (!$('#rpop').hidden) { popClose(); return true; } close(); return true; },
   /* test hooks */
-  _RS: () => RS, _rep: d => showDaurReport(d || hz.cur), _hz: () => hz, _plan: () => hz.plan, _sc: () => SC, _heard: onHeard, _page: () => pi, _show: n => { pi = n; renderPage(false); }, _n: () => PG.length
+  _RS: () => RS, _rep: d => showDaurReport(d || hz.cur), _hz: () => hz, _stats: () => popHist(), _plan: () => hz.plan, _sc: () => SC, _heard: onHeard, _page: () => pi, _show: n => { pi = n; renderPage(false); }, _n: () => PG.length
 };
 })();
 

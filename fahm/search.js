@@ -172,6 +172,15 @@
   function vsStart(mode) {
     vsStop(false); sStop(); try { window.__fahmApp && __fahmApp.stopAll(); } catch (e) { }
     const u = ui(); vs.mode = mode; vs.txt = ''; vs.done = false; vs.lang = mode === 'ar' ? 'ar-SA' : (u === 'en' ? 'en-IN' : 'ur-PK');
+    /* AI Ustad (on-phone Quran model) recognises a recited ayah far better than general speech engines */
+    if (mode === 'ar' && window.FahmASR && FahmASR.state() === 'ready' && !(window.FahmReader && FahmReader._hz && FahmReader._hz().on)) {
+      vs.on = true; vs.ai = true; vsUI(''); const got = []; clearTimeout(vs.tm); clearTimeout(vs.tm2);
+      const end = () => { clearTimeout(vs.tm); clearTimeout(vs.tm2); try { FahmASR.stop(); FahmASR.release(); } catch (e) { } vs.ai = false; if (vs.on) vsDone(); };
+      FahmASR.start((i, text, fin) => { if (!vs.on || !text) return; if (!fin) { vsUI(got.concat([text]).join(' ')); return; } got.push(text); vs.txt = got.join(' '); vsUI(vs.txt); clearTimeout(vs.tm); vs.tm = setTimeout(end, got.join(' ').split(/\s+/).length >= 4 ? 300 : 1500); }, { pause: 900, max: 9 })
+        .catch(() => { vs.on = false; vs.ai = false; toastS(VT().mic); vsPanel(true); });
+      vs.tm2 = setTimeout(() => { if (vs.on) end(); }, 14000);
+      return;
+    }
     if (natOk()) { vs.on = true; vsUI(''); try { FahmAndroid.startListen(vs.lang); } catch (e) { vs.on = false; toastS(VT().nos); } return; }
     const SR = webSR(); if (!SR) { toastS(VT().nos); return; }
     const r = new SR(); vs.web = r; vs.on = true; r.lang = vs.lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
@@ -182,7 +191,8 @@
   }
   function vsStop(apply) {
     if (vs.web) { try { vs.web.onend = null; vs.web.abort(); } catch (e) { } vs.web = null; }
-    if (vs.on) { try { window.FahmAndroid && FahmAndroid.stopListen && FahmAndroid.stopListen(); } catch (e) { } }
+    if (vs.ai) { clearTimeout(vs.tm); clearTimeout(vs.tm2); try { FahmASR.stop(); FahmASR.release(); } catch (e) { } vs.ai = false; }
+    else if (vs.on) { try { window.FahmAndroid && FahmAndroid.stopListen && FahmAndroid.stopListen(); } catch (e) { } }
     const was = vs.on; vs.on = false; if (apply && was && vs.txt) vsDone(); else if (apply) vsPanel(true);
   }
   /* fuzzy ayah finder: in-order token overlap between what was heard and each ayah (plus the next one, for recitations that cross the ayah end) */
