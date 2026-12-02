@@ -606,6 +606,7 @@ function playSeq(ai, keep, resumeT, noBism) {
   if (resumeT > 0) { let tr = 0; const seekTo = () => { if (Math.abs(rau.currentTime - resumeT) > .4 && tr++ < 6) { try { rau.currentTime = Math.min(resumeT, Math.max(0, (rau.duration || resumeT + 1) - .2)); } catch (e) { } } }; ['loadedmetadata', 'loadeddata', 'canplay', 'playing', 'progress'].forEach(ev => rau.addEventListener(ev, seekTo, { once: true })); }
   const pr = rau.play(); if (pr && pr.catch) pr.catch(() => { stopAudio(); A.toast(R('audioErr')); });
   startTick(); preloadNext(ai);
+  try { const tw = trAuUrl(y); if (tw && A.st().trw && !hz.on) { const w = new Audio(); w.preload = 'auto'; w.src = tw; w.load(); window.__trWarm = w; } } catch (e) { }
 }
 let preEl = null, preUrl = '';
 function preloadNext(ai) { try { const n = AY[ai + 1]; if (!n) return; const u = needBism(n) ? BISM_URL() : auUrl(n.s, n.a); wtLoad(rec(), n.s); if (preUrl === u) return; preEl = new Audio(); preEl.preload = 'auto'; preEl.src = u; preUrl = u; preEl.load(); } catch (e) { preEl = null; preUrl = ''; } }

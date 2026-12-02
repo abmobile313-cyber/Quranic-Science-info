@@ -295,6 +295,15 @@ function idxAt(frac) { for (let i = 0; i < bounds.length; i++) if (frac <= bound
 function ayahUrl() { const { S, A } = cur(); if (window.FahmWT) { FahmWT.load(st.rec, S.n); return FahmWT.url(st.rec, S.n, A.v); } return `https://everyayah.com/data/${st.rec}/${pad(S.n)}${pad(A.v)}.mp3`; }
 /* Build 32: real word timings when the qari has them (16 qaris), otherwise the old estimate */
 function wtIdx() { if (!window.FahmWT) return -1; const { S, A } = cur(), t = FahmWT.get(st.rec, S.n, A.v); if (!Array.isArray(t) || t.length < 2) return -1; const ms = au.currentTime * 1000 + 30, n = t.length - 1; let k = 0; for (let i = 0; i < n; i++) if (t[i] <= ms) k = i; return Math.min(A.words.length - 1, n === A.words.length ? k : Math.floor(k * A.words.length / n)); }
+/* Build 36: no long pause between ayat - the next ayah's recitation and this ayah's translation audio are fetched while the current one plays */
+const warmed = []; function warm(u) { if (!u || warmed.includes(u)) return; try { const a = new Audio(); a.preload = 'auto'; a.src = u; a.load(); warmed.push(u); if (warmed.length > 8) warmed.shift(); } catch (e) { } }
+function warmAround() {
+  try {
+    const S = D.surahs[st.s], A = S.ayat[st.a], tr = (S0, A0) => { st.tl.filter(c => A0.tr && A0.tr[c]).map(c => trAudioUrl(c, S0, A0)).filter(Boolean).filter((u, i, l) => l.indexOf(u) === i).slice(0, 2).forEach(warm); };
+    if (st.trw) tr(S, A);
+    if (st.a < S.ayat.length - 1) { const A2 = S.ayat[st.a + 1]; warm(window.FahmWT ? FahmWT.url(st.rec, S.n, A2.v) : `https://everyayah.com/data/${st.rec}/${pad(S.n)}${pad(A2.v)}.mp3`); }
+  } catch (e) { }
+}
 function playAyah() {
   stopAll(); FahmSfx.unlock(); FahmSfx.setLevel(st.sfx); setPlaying(true); { const v = $('#sv'); if (v.getAttribute('src')) { v.currentTime = 0; const p = v.play(); if (p && p.catch) p.catch(() => { }); } } scene.set(scene.spec); setWord(0, true, true); if (st.sfx) FahmSfx.start(scene.spec.sky);
   const { A } = cur(); let failed = false;
@@ -309,10 +318,11 @@ function playAyah() {
   au.src = ayahUrl();
   if (rt > 0) { let tr = 0; const seek = () => { if (Math.abs(au.currentTime - rt) > .4 && tr++ < 6) { try { au.currentTime = rt; } catch (e) { } } }; au.addEventListener('loadedmetadata', seek, { once: true }); au.addEventListener('canplay', seek, { once: true }); try { au.currentTime = rt; } catch (e) { } }
   const pr = au.play(); if (pr && pr.catch) pr.catch(() => fallback());
+  setTimeout(warmAround, 400);
 }
 function onEnded() {
   scene.all(); const wsOn = window.FahmWS && FahmWS.isOpen(); if (wsOn) FahmWS.set(cur().A.words.length);
-  const go = () => { if (!playing) return; if (st.auto) setTimeout(() => { if (playing) next(true); }, wsOn ? 2200 : 500); else { setPlaying(false); FahmSfx.stop(); } };
+  const go = () => { if (!playing) return; if (st.auto) setTimeout(() => { if (playing) next(true); }, wsOn ? 900 : 120); else { setPlaying(false); FahmSfx.stop(); } };
   if (st.trw) { FahmSfx.stop(); speakTrList(go); } else go();
 }
 function playWord() {
