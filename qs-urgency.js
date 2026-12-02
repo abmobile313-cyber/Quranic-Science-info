@@ -2,17 +2,17 @@
    Honest only: the deadline is the real first-batch deadline and the seats are the real counts. */
 (function () {
   var me = document.currentScript || document.querySelector('script[src*="qs-urgency.js"]');
-  var DEADLINE = Date.parse("2026-11-30T23:59:59+05:30"), CAP = 100;
+  var DEADLINE = Date.parse("2026-12-31T23:59:59+05:30"), CAP = 100;
   var can = (document.querySelector('link[rel=canonical]') || {}).href || location.pathname;
   var m = String(can).match(/course-([a-z0-9-]+?)(?:-(?:ur|hi|ar))?(?:\.html)?$/);
   var KEY = (me && me.dataset.course) || (m && m[1]) || "";
   var L = (me && me.dataset.lang) || (document.documentElement.lang || "en").slice(0, 2);
   var AFTER = me && me.dataset.after;
   var T = {
-    en: { ends: "First-batch price ends in", afa: "40% off ends in", d: "d", h: "h", m: "m", s: "s", seats: "Only " + CAP + " seats per batch", left: "seats left", hot: "Only {n} seats left!", full: "Batch full", mor: "☀️ Morning batch", eve: "🌙 Evening batch", joined: "{n} students joined", fcfs: "First come, first served", enroll: "Enroll now", closed: "The 40% offer has ended", price: "Price goes up after 30 November", one: "Live batch" },
-    ur: { ends: "پہلے بیچ کی قیمت ختم ہونے میں", afa: "40% رعایت ختم ہونے میں", d: "دن", h: "گھنٹے", m: "منٹ", s: "سیکنڈ", seats: "ہر بیچ میں صرف " + CAP + " سیٹیں", left: "سیٹیں باقی", hot: "صرف {n} سیٹیں باقی!", full: "بیچ مکمل", mor: "☀️ صبح کا بیچ", eve: "🌙 شام کا بیچ", joined: "{n} طلبہ شامل ہو چکے", fcfs: "جو پہلے آئے، اسے سیٹ", enroll: "ابھی داخلہ لیں", closed: "40% آفر ختم ہو گئی", price: "30 نومبر کے بعد قیمت بڑھ جائے گی", one: "لائیو بیچ" },
-    hi: { ends: "पहले बैच की क़ीमत ख़त्म होने में", afa: "40% छूट ख़त्म होने में", d: "दिन", h: "घंटे", m: "मिनट", s: "सेकंड", seats: "हर बैच में सिर्फ़ " + CAP + " सीटें", left: "सीटें बाक़ी", hot: "सिर्फ़ {n} सीटें बाक़ी!", full: "बैच फ़ुल", mor: "☀️ सुबह का बैच", eve: "🌙 शाम का बैच", joined: "{n} स्टूडेंट्स जुड़ चुके", fcfs: "जो पहले आए, उसे सीट", enroll: "अभी दाख़िला लें", closed: "40% ऑफ़र ख़त्म हो गया", price: "30 नवंबर के बाद क़ीमत बढ़ जाएगी", one: "लाइव बैच" },
-    ar: { ends: "ينتهي سعر الدفعة الأولى خلال", afa: "ينتهي خصم 40% خلال", d: "ي", h: "س", m: "د", s: "ث", seats: "فقط " + CAP + " مقعد في كل دفعة", left: "مقعدًا متبقيًا", hot: "بقي {n} مقاعد فقط!", full: "الدفعة مكتملة", mor: "☀️ الدفعة الصباحية", eve: "🌙 الدفعة المسائية", joined: "انضم {n} طالبًا", fcfs: "الأولوية لمن يسجّل أولًا", enroll: "سجّل الآن", closed: "انتهى عرض 40%", price: "يرتفع السعر بعد 30 نوفمبر", one: "دفعة مباشرة" }
+    en: { ends: "First-batch price ends in", afa: "40% off ends in", d: "d", h: "h", m: "m", s: "s", seats: "Only " + CAP + " seats per batch", left: "seats left", hot: "Only {n} seats left!", full: "Batch full", mor: "☀️ Morning batch", eve: "🌙 Evening batch", joined: "{n} students joined", fcfs: "First come, first served", enroll: "Enroll now", closed: "The 40% offer has ended", price: "Price goes up after 31 December", one: "Live batch" },
+    ur: { ends: "پہلے بیچ کی قیمت ختم ہونے میں", afa: "40% رعایت ختم ہونے میں", d: "دن", h: "گھنٹے", m: "منٹ", s: "سیکنڈ", seats: "ہر بیچ میں صرف " + CAP + " سیٹیں", left: "سیٹیں باقی", hot: "صرف {n} سیٹیں باقی!", full: "بیچ مکمل", mor: "☀️ صبح کا بیچ", eve: "🌙 شام کا بیچ", joined: "{n} طلبہ شامل ہو چکے", fcfs: "جو پہلے آئے، اسے سیٹ", enroll: "ابھی داخلہ لیں", closed: "40% آفر ختم ہو گئی", price: "31 دسمبر کے بعد قیمت بڑھ جائے گی", one: "لائیو بیچ" },
+    hi: { ends: "पहले बैच की क़ीमत ख़त्म होने में", afa: "40% छूट ख़त्म होने में", d: "दिन", h: "घंटे", m: "मिनट", s: "सेकंड", seats: "हर बैच में सिर्फ़ " + CAP + " सीटें", left: "सीटें बाक़ी", hot: "सिर्फ़ {n} सीटें बाक़ी!", full: "बैच फ़ुल", mor: "☀️ सुबह का बैच", eve: "🌙 शाम का बैच", joined: "{n} स्टूडेंट्स जुड़ चुके", fcfs: "जो पहले आए, उसे सीट", enroll: "अभी दाख़िला लें", closed: "40% ऑफ़र ख़त्म हो गया", price: "31 दिसंबर के बाद क़ीमत बढ़ जाएगी", one: "लाइव बैच" },
+    ar: { ends: "ينتهي سعر الدفعة الأولى خلال", afa: "ينتهي خصم 40% خلال", d: "ي", h: "س", m: "د", s: "ث", seats: "فقط " + CAP + " مقعد في كل دفعة", left: "مقعدًا متبقيًا", hot: "بقي {n} مقاعد فقط!", full: "الدفعة مكتملة", mor: "☀️ الدفعة الصباحية", eve: "🌙 الدفعة المسائية", joined: "انضم {n} طالبًا", fcfs: "الأولوية لمن يسجّل أولًا", enroll: "سجّل الآن", closed: "انتهى عرض 40%", price: "يرتفع السعر بعد 31 ديسمبر", one: "دفعة مباشرة" }
   }[L] || null;
   if (!T || !KEY) return;
   var price = document.querySelector(".hero .price"), isAfa = !!(price && price.dataset.afa);

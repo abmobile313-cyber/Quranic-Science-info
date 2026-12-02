@@ -1,17 +1,17 @@
 /* All-in-One + AI Film combo (till 30 Nov 2026): when someone taps "Enroll" for the All-in-One course, offer the AI Film,
    Ads & Video Editing course with an extra 20% off (₹6,999 → ₹5,599 · $84 → $67). Yes = one combo payment, No = All-in-One only. */
 (function () {
-  var END = Date.parse("2026-11-30T23:59:59+05:30");
+  var END = Date.parse("2026-12-31T23:59:59+05:30");
   if (Date.now() > END) return;
   var AIO = { "https://rzp.io/rzp/2VNS8ZX": "in", "https://rzp.io/rzp/90s9UY3M": "intl" };
   var COMBO = { in: "https://rzp.io/rzp/VJqLBHuT", intl: "https://rzp.io/rzp/BEkkEyu" };
   var lang = (document.documentElement.lang || "en").slice(0, 2);
   try { if (typeof curLang === "function" && /^(ur|hi|ar)/.test(curLang())) lang = curLang().slice(0, 2); } catch (e) {}
   var T = {
-    en: { h: "Add the AI Film course too?", p: "Learn AI films, AI ads and AI video editing live with founder Arsalan Ahmed Shaikh. With All-in-One you get an extra 20% off on top of the 40% off.", was: "AI Film course", yes: "Yes, add it · total", no: "No, only All-in-One", save: "You save", note: "Offer only till 30 November" },
-    ur: { h: "کیا اے آئی فلم کورس بھی لیں گے؟", p: "خود فاؤنڈر ارسلان احمد شیخ سے اے آئی فلم، اے آئی ایڈز اور اے آئی ویڈیو ایڈیٹنگ لائیو سیکھیں۔ آل اِن وَن کے ساتھ 40% کے اوپر مزید 20% رعایت۔", was: "اے آئی فلم کورس", yes: "ہاں، شامل کریں · کل", no: "نہیں، صرف آل اِن وَن", save: "آپ کی بچت", note: "آفر صرف 30 نومبر تک" },
-    hi: { h: "क्या AI फ़िल्म कोर्स भी लेंगे?", p: "ख़ुद फ़ाउंडर अरसलान अहमद शेख़ से AI फ़िल्म, AI ऐड्स और AI वीडियो एडिटिंग लाइव सीखें। ऑल-इन-वन के साथ 40% के ऊपर और 20% छूट।", was: "AI फ़िल्म कोर्स", yes: "हाँ, जोड़ें · कुल", no: "नहीं, सिर्फ़ ऑल-इन-वन", save: "आपकी बचत", note: "ऑफ़र सिर्फ़ 30 नवंबर तक" },
-    ar: { h: "هل تضيف دورة أفلام الذكاء الاصطناعي؟", p: "تعلّم الأفلام والإعلانات والمونتاج بالذكاء الاصطناعي مباشرة مع المؤسس أرسلان أحمد شيخ. مع الدورة الشاملة خصم إضافي 20% فوق خصم 40%.", was: "دورة الأفلام", yes: "نعم، أضفها · المجموع", no: "لا، الدورة الشاملة فقط", save: "توفيرك", note: "العرض حتى 30 نوفمبر فقط" }
+    en: { h: "Add the AI Film course too?", p: "Learn AI films, AI ads and AI video editing live with founder Arsalan Ahmed Shaikh. With All-in-One you get an extra 20% off on top of the 40% off.", was: "AI Film course", yes: "Yes, add it · total", no: "No, only All-in-One", save: "You save", note: "Offer only till 31 December" },
+    ur: { h: "کیا اے آئی فلم کورس بھی لیں گے؟", p: "خود فاؤنڈر ارسلان احمد شیخ سے اے آئی فلم، اے آئی ایڈز اور اے آئی ویڈیو ایڈیٹنگ لائیو سیکھیں۔ آل اِن وَن کے ساتھ 40% کے اوپر مزید 20% رعایت۔", was: "اے آئی فلم کورس", yes: "ہاں، شامل کریں · کل", no: "نہیں، صرف آل اِن وَن", save: "آپ کی بچت", note: "آفر صرف 31 دسمبر تک" },
+    hi: { h: "क्या AI फ़िल्म कोर्स भी लेंगे?", p: "ख़ुद फ़ाउंडर अरसलान अहमद शेख़ से AI फ़िल्म, AI ऐड्स और AI वीडियो एडिटिंग लाइव सीखें। ऑल-इन-वन के साथ 40% के ऊपर और 20% छूट।", was: "AI फ़िल्म कोर्स", yes: "हाँ, जोड़ें · कुल", no: "नहीं, सिर्फ़ ऑल-इन-वन", save: "आपकी बचत", note: "ऑफ़र सिर्फ़ 31 दिसंबर तक" },
+    ar: { h: "هل تضيف دورة أفلام الذكاء الاصطناعي؟", p: "تعلّم الأفلام والإعلانات والمونتاج بالذكاء الاصطناعي مباشرة مع المؤسس أرسلان أحمد شيخ. مع الدورة الشاملة خصم إضافي 20% فوق خصم 40%.", was: "دورة الأفلام", yes: "نعم، أضفها · المجموع", no: "لا، الدورة الشاملة فقط", save: "توفيرك", note: "العرض حتى 31 ديسمبر فقط" }
   }[lang] || null;
   if (!T) return;
   var P = { in: { aio: "₹13,999", film: "₹6,999", filmC: "₹5,599", tot: "₹19,598", save: "₹1,400" }, intl: { aio: "$175", film: "$84", filmC: "$67", tot: "$242", save: "$17" } };

@@ -20,7 +20,7 @@ const COURSES=[
  {n:'Content Creation: Zero to Pro',fee:9999,off:40,usd:75,dur:'20 days'},
  {n:'Tajweed Class',fee:2100,off:0,usd:26,dur:'3 months (12 weeks)'},
  {n:'Arabic Speaking Class',fee:6000,off:0,usd:75,dur:'3 months (12 weeks)'}];
-const BATCH={opens:'2026-11-01T00:00:00+05:30',closes:'2026-11-30T23:59:59+05:30',first:'2026-12-01T00:00:00+05:30',enrolText:'1 – 30 November 2026',startText:'1 December 2026'};
+const BATCH={opens:'2026-11-01T00:00:00+05:30',closes:'2026-12-31T23:59:59+05:30',first:'2027-01-01T00:00:00+05:30',enrolText:'open till 31 December 2026',startText:'1 January 2027'};
 const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const feeNow=c=>Math.round(c.fee*(1-(c.off||0)/100));
 /* seats default 100 (website); drop old auto-30 */
