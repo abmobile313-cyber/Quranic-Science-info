@@ -1,10 +1,10 @@
 {
-  "code": 10,
-  "name": "1.0.10",
-  "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-10/NooraniQaida.apk",
+  "code": 11,
+  "name": "1.0.11",
+  "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-11/NooraniQaida.apk",
   "notes": {
-    "ru": "Naya: AI Ustad — Quran par sikhaya gaya model ab phone ke andar hi bachche ki awaaz sun kar check karta hai (internet ke bagair, awaaz phone se bahar nahi jaati). Pehli baar 'Sabak sunaiye' par ek baar ~95 MB download. Mic ka live meter, choti chook par naram, badi ghalti par hi ghalat. Ghalat lagi hui kuch awaazein hata di gayi. Naye Android (15/16) ke liye taiyari.",
-    "ur": "نیا: AI استاد — قرآن پر سکھایا گیا ماڈل اب فون ہی میں بچے کی آواز سن کر جانچتا ہے (انٹرنیٹ کے بغیر)۔ پہلی بار ایک دفعہ تقریباً 95 MB ڈاؤن لوڈ۔ مائک کا لائیو میٹر۔ نئے اینڈرائیڈ کے لیے تیاری۔",
-    "en": "New: AI teacher — a Quran-trained model now listens to the child on the phone itself (no internet, the voice never leaves the phone). One-time download of about 95 MB the first time you use Read to me. Live mic meter, gentle on small slips. A few wrongly matched sounds removed. Ready for Android 15/16."
+    "ru": "Naya: poore qaida mein ab ek hi saaf awaaz — huroof, hijje, alfaaz, Urdu hidayaat, qawaid aur English sab ek hi aawaz mein, bachchon ke liye naram lehja. Alfaaz ke aakhir mein ghalat waqf durust, har harf ka makhraj dobara jaancha gaya. Ibtidayi hidayaat (pehle safhaat) ki awaaz bhi shamil.",
+    "ur": "نیا: پورے قاعدے میں اب ایک ہی صاف آواز — حروف، ہجے، الفاظ، اردو ہدایات، قواعد اور انگریزی سب ایک ہی آواز میں، بچوں کے لیے نرم لہجہ۔ الفاظ کے آخر میں غلط وقف درست، ہر حرف کا مخرج دوبارہ جانچا گیا۔ ابتدائی ہدایات کی آواز بھی شامل۔",
+    "en": "New: one clear voice across the whole qaida — letters, spelling, words, Urdu instructions, rules and English, in a gentle tone for children. Wrong stops at word endings fixed and every letter's articulation re-checked. The opening instructions now have audio too."
   }
 }
