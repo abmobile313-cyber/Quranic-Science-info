@@ -1,10 +1,10 @@
 {
-  "code": 5,
-  "name": "1.0.5",
-  "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-5/NooraniQaida.apk",
+  "code": 6,
+  "name": "1.0.6",
+  "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-6/NooraniQaida.apk",
   "notes": {
-    "ru": "Naya roop: har safhe ke gird phoolon ki bel (bel-buti) wala frame, khaanon mein chhote phool, rangeen ghar ka screen. Awaaz: Google/phone ki awaaz bilkul hata di — sirf qari sahab ki asli awaaz. Jis khane ki alag recording nahi, wahan usi qari ki awaaz mein hijje sunai deti hai. Huroof-e-muqatta'at, Quran ke alfaaz aur azaan ke kalimaat ab asli tilawat/azaan se. Wuzu ke sawaal aur tareeqe mein Fahmul Quraan wali awaaz. Mic: choti ghalti par atakta nahi — 2 baar ke baad khud aage badhta hai; sirf badi ghalti (jaise ba ki jagah ta) ghalat maani jaati hai.",
-    "ur": "نیا روپ: ہر صفحے کے گرد پھولوں کی بیل والا فریم۔ گوگل/فون کی آواز ختم — صرف قاری صاحب کی اصل آواز۔ وضو میں فہم القرآن والی آواز۔ مائک: چھوٹی غلطی پر نہیں اٹکتا، صرف بڑی غلطی پکڑتا ہے۔",
-    "en": "New look: a floral vine (bel-buti) frame around every page. No phone/Google voice any more — only the qari's real recordings; boxes without their own recording are spelled out (hijje) in the same voice. Wudu screen uses the Fahmul Quraan voice. Mic check forgives small slips and never gets stuck; only a clearly different letter counts as wrong."
+    "ru": "Naya: AI Ustad — Quran par sikhaya gaya model ab phone ke andar hi bachche ki awaaz sun kar check karta hai (internet ke bagair, awaaz phone se bahar nahi jaati). Pehli baar 'Sabak sunaiye' par ek baar ~95 MB download. Mic ka live meter, choti chook par naram, badi ghalti par hi ghalat. Ghalat lagi hui kuch awaazein hata di gayi. Naye Android (15/16) ke liye taiyari.",
+    "ur": "نیا: AI استاد — قرآن پر سکھایا گیا ماڈل اب فون ہی میں بچے کی آواز سن کر جانچتا ہے (انٹرنیٹ کے بغیر)۔ پہلی بار ایک دفعہ تقریباً 95 MB ڈاؤن لوڈ۔ مائک کا لائیو میٹر۔ نئے اینڈرائیڈ کے لیے تیاری۔",
+    "en": "New: AI teacher — a Quran-trained model now listens to the child on the phone itself (no internet, the voice never leaves the phone). One-time download of about 95 MB the first time you use Read to me. Live mic meter, gentle on small slips. A few wrongly matched sounds removed. Ready for Android 15/16."
   }
 }
