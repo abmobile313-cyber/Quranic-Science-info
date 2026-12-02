@@ -6,7 +6,7 @@
   "use strict";
   const SRC = (document.currentScript && document.currentScript.src) || "mouthclip.js";
   const BASE = SRC.replace(/mouthclip\.js.*$/, "mk/"), NS = "http://www.w3.org/2000/svg", V = 450;
-  let IDX = null, IDXP = null, LIPS = null;
+  let IDX = null, IDXP = null, LIPS = null, SPRP = null;
   const idx = () => IDXP || (IDXP = fetch(BASE + "clips.json").then(r => r.json()).then(j => (IDX = j)).catch(() => null));
   /* the clips come as ONE small video, fetched once and kept as a blob: scrubbing a blob is instant and works offline too */
   const blobs = {}, blobUrl = f => blobs[f] || (blobs[f] = fetch(BASE + f).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => URL.createObjectURL(b)).catch(() => { delete blobs[f]; return null; }));
@@ -62,8 +62,9 @@
       <g id="m3tg" opacity="0"></g>
       <text id="m3ch" x="388" y="420" text-anchor="middle" font-size="64" fill="#ffe08a" filter="url(#m3t)" font-family="'Amiri Quran','Noto Naskh Arabic',serif"></text>`;
     /* front-view lips inset (appears only when the lips make the sound, once mk/lips.mp4 exists) */
-    const inset = document.createElement("div"); inset.className = "mlip"; inset.style.cssText = "position:absolute;left:8px;bottom:8px;width:34%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;border:2px solid #e3aa3c;box-shadow:0 6px 20px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;background:#0a0f16";
-    const lv = document.createElement("video"); lv.muted = true; lv.playsInline = true; lv.preload = "auto"; lv.setAttribute("playsinline", ""); lv.style.cssText = "width:100%;height:100%;object-fit:cover;display:block";
+    const inset = document.createElement("div"); inset.className = "mlip"; inset.style.cssText = "position:absolute;left:8px;bottom:8px;width:38%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;border:2px solid #e3aa3c;box-shadow:0 6px 20px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;background:#0a0f16";
+    /* the real-mouth frames are one sprite sheet drawn on a canvas: no video seeking, and two frames can be blended, so the lips glide from one shape straight into the next like a real reciter's */
+    const lv = document.createElement("canvas"); lv.width = lv.height = 192; lv.style.cssText = "width:100%;height:100%;display:block"; const lx = lv.getContext("2d"); let SPR = null, lastKey = "";
     const lcap = document.createElement("b"); lcap.style.cssText = "position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font:700 11px Outfit,sans-serif;color:#ffe08a;background:linear-gradient(#0000,#000b);text-align:center"; lcap.textContent = "الشفتان";
     inset.append(lv, lcap); wrap.append(vid, ov, inset); svgEl.replaceWith(wrap);
     const q = id => ov.querySelector("#" + id);
@@ -74,9 +75,11 @@
     function draw() {
       if (!IDX && !LO) return;
       if (!LO) { const fps = IDX.fps || 24, f = Math.round(frameOf(state.id, state.w)); if (f !== lastSeek) { lastSeek = f; seekTo((f + .5) / fps); } }
-      if (LIPS && lv.readyState >= 1) { const lc = state.lip && LIPS.poses[state.lip]; const lf = lc ? Math.round(lerp(lc.start, lc.peak, clamp(state.lw, 0, 1))) : 0;
-        if (lf !== lastLip) { lastLip = lf; try { lv.currentTime = (lf + .5) / (LIPS.fps || 24); } catch (e) {} }
-        inset.style.opacity = lc && state.lw > .02 ? 1 : 0; }
+      if (LIPS && SPR) { const fr = (l, w) => { const p = LIPS.poses[l || "B"]; return p ? Math.round(lerp(p.start, p.peak, l ? clamp(w, 0, 1) : 0)) : 0; };
+        const f1 = fr(state.lip, state.lw), mx = state.lip2 ? clamp(state.mx, 0, 1) : 0, f2 = mx > .01 ? fr(state.lip2, state.lw2) : -1, key = f1 + "|" + f2 + "|" + mx.toFixed(2);
+        if (key !== lastKey) { lastKey = key; const C = LIPS.cell || 192, cols = LIPS.cols || 13, put = (f, a) => { lx.globalAlpha = a; lx.drawImage(SPR, (f % cols) * C, Math.floor(f / cols) * C, C, C, 0, 0, 192, 192); };
+          put(f1, 1); if (f2 >= 0) put(f2, mx); lx.globalAlpha = 1; }
+        inset.style.opacity = (state.lip && state.lw > .02) || (state.lip2 && mx > .02) ? 1 : 0; }
     }
     /* overlay: contact point, airflow, glow, the qari term */
     function overlay(zone, ch, on) {
@@ -100,11 +103,16 @@
     }
     labels();
     /* ----- motion: a pose is (clip id, w 0..1[..1.5]); changing clip always goes through the resting mouth, which every clip starts from ----- */
-    const cl = o => ({ id: o.id, w: o.w, lip: o.lip || null, lw: o.lw || 0 });
-    function mixp(a, b, k) { // a -> rest -> b when the clips differ
+    const cl = o => ({ id: o.id, w: o.w, lip: o.lip || null, lw: o.lw || 0, lip2: o.lip2 || null, lw2: o.lw2 || 0, mx: o.mx || 0 });
+    const flat = p => (p.lip2 && p.mx > .5 ? { lip: p.lip2, lw: p.lw2 } : { lip: p.lip, lw: p.lw }); /* a half-blended start: keep the shape that is showing more */
+    function mixp(a, b, k) { // tongue clips pass through the resting mouth; the LIPS glide straight from one shape to the next (two frames blended)
       let id, w; if (a.id === b.id) { id = a.id; w = lerp(a.w, b.w, k); } else if (k < .5) { id = a.id; w = a.w * (1 - k * 2); } else { id = b.id; w = b.w * (k * 2 - 1); }
-      const lip = a.lip === b.lip ? a.lip : (k < .5 ? a.lip : b.lip), lw = a.lip === b.lip ? lerp(a.lw, b.lw, k) : (k < .5 ? a.lw * (1 - k * 2) : b.lw * (k * 2 - 1));
-      return { id, w, lip, lw };
+      const A = flat(a), B = b.lip2 && b.mx > .5 ? { lip: b.lip2, lw: b.lw2 } : { lip: b.lip, lw: b.lw }; let lip, lw, lip2 = null, lw2 = 0, mx = 0;
+      if (A.lip === B.lip) { lip = A.lip; lw = lerp(A.lw, B.lw, k); }
+      else if (!A.lip) { lip = B.lip; lw = lerp(0, B.lw, k); }
+      else if (!B.lip) { lip = A.lip; lw = lerp(A.lw, 0, k); }
+      else { lip = A.lip; lw = A.lw; lip2 = B.lip; lw2 = B.lw; mx = k; }
+      return { id, w, lip, lw, lip2, lw2, mx };
     }
     function apply(p) { state = cl(p); draw(); }
     function go(target, ms, then) {
@@ -121,7 +129,7 @@
     if (!LO) Promise.all([idx(), blobUrl("sprite." + FMT)]).then(([j, u]) => { if (dead) return; if (!j || !u) { wrap.dispatchEvent(new CustomEvent("mlclipfail", { bubbles: true })); return; }
       vid.src = u; vid.load(); ready = true; draw(); });
     (LIPS ? Promise.resolve(LIPS) : fetch(BASE + "lips.json").then(r => r.ok ? r.json() : null).then(j => (j ? (LIPS = j) : null)).catch(() => null))
-      .then(j => j && blobUrl("lips." + FMT).then(u => { if (u && !dead) { lv.src = u; lv.load(); draw(); } }));
+      .then(j => j && (SPRP || (SPRP = new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = BASE + (j.sprite || "lipsprite.webp"); }))).then(im => { if (im && !dead) { SPR = im; lastKey = ""; draw(); } }));
     const onResize = () => draw(); window.addEventListener("resize", onResize);
     const waitReady = () => ready ? Promise.resolve() : new Promise(r => { const t = setInterval(() => { if (ready || dead) { clearInterval(t); r(); } }, 60); });
 
@@ -151,7 +159,7 @@
       speak,
       rest(ms) { overlay(null, "", false); return waitReady().then(() => go({ id: null, w: 0, lip: null, lw: 0 }, ms || 500)); },
       labels(on, lg) { showLbl = on; if (lg) L = lg; labels(); },
-      destroy() { dead = true; cancelAnimationFrame(raf); window.removeEventListener("resize", onResize); try { vid.removeAttribute("src"); vid.load(); lv.removeAttribute("src"); lv.load(); } catch (e) {} },
+      destroy() { dead = true; cancelAnimationFrame(raf); window.removeEventListener("resize", onResize); try { vid.removeAttribute("src"); vid.load(); } catch (e) {} },
       at(ch, zone) { const c = CP[zone]; return c ? [c[0] / V, c[1] / V] : [.5, .5]; }
     };
   }

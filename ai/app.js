@@ -691,7 +691,7 @@ function wireLab(root, opt) {
     const O = { to: (...a) => both("to", a), flow: (...a) => both("flow", a), speak: (...a) => both("speak", a), rest: (...a) => both("rest", a),
       destroy: () => { try { lp.destroy(); } catch (e) {} return l3.destroy && l3.destroy(); } };
     return new Proxy(l3, { get: (t, k) => k in O ? O[k] : typeof t[k] === "function" ? t[k].bind(t) : t[k] }); };
-  const mkLab = (kind, svg) => kind === "clip" ? MLabClip.Lab(svg, LANG) : kind === "xray" ? MLabXray.Lab(svg, LANG) : kind === "anat" ? withLips(MLabAnat.Lab(svg, LANG)) : withLips((window.MLab3 && MLab3.ok() ? MLab3 : MLab).Lab(svg, LANG));
+  const mkLab = (kind, svg) => kind === "clip" ? MLabClip.Lab(svg, LANG) : kind === "xray" ? withLips(MLabXray.Lab(svg, LANG)) : kind === "anat" ? withLips(MLabAnat.Lab(svg, LANG)) : withLips((window.MLab3 && MLab3.ok() ? MLab3 : MLab).Lab(svg, LANG));
   let eng = pickEng(), lab = mkLab(eng, $(".mlsvg", fig)), slow = false, lbl = true, busy = 0, all = false;
   const labProxy = new Proxy({}, { get: (_, k) => typeof lab[k] === "function" ? (...a) => lab[k](...a) : lab[k] });
   const cap = (c, z) => { $(".mlch", fig).textContent = c || "";
@@ -731,7 +731,7 @@ function wireLab(root, opt) {
     $$(".mlw", fig).forEach(k => k.classList.toggle("on", k === btn)); $$(".mlk", fig).forEach(k => k.classList.remove("on"));
     const wd = $(".mlwd", box), tag = $(".mltag", box); box.classList.add("wm"); lab.labels(false, LANG);
     wd.hidden = false; wd.innerHTML = `<span>${w[0]}</span><i>${segs.map(sg => `<em>${sg.ch}</em>`).join("")}</i>`;
-    await playQari([{ s: w[1], a: w[2], w: w[3] }], btn); if (my !== busy) return;
+    await sayLive(w[0], { s: w[1], a: w[2], w: w[3] }, btn); if (my !== busy) return; /* first hearing already moves the lips, jaw and tongue with the real recitation */
     const ems = $$("em", wd);
     for (let k = 0; k < segs.length; k++) {
       const { ch: c, zone: z, v: vw } = segs[k]; if (!z) continue;
