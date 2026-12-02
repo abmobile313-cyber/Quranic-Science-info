@@ -1,10 +1,10 @@
 {
-  "code": 37,
-  "name": "1.0.37",
+  "code": 38,
+  "name": "1.0.38",
   "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/latest/download/Fahm.apk",
   "notes": {
-    "ru": "Naya: kahani ab 100% — har lafz ka apna manzar (267 asli tasveerein). Hifz planner, Root map, Quiz aur baqi tools mein X aur back button ab sahi kaam karte hain, naye sitare wale back button. Naya update aate hi app mein khabar milegi.",
-    "ur": "نیا: کہانی اب سو فیصد — ہر لفظ کا اپنا منظر۔ حفظ پلانر، روٹ میپ، کوئز اور دوسرے ٹولز میں بیک بٹن اب درست کام کرتا ہے۔ نیا اپڈیٹ آتے ہی ایپ میں اطلاع ملے گی۔",
-    "en": "New: the story now covers 100% of words, each with its own scene. Back and close now work in Hifz planner, Root map, Quiz and other tools, with new star back buttons. You will be notified in the app when an update arrives."
+    "ru": "Naya: AI Ustad — Tarteel ka Quran par sikhaya hua model ab phone ke andar hi tilawat sunta hai: har lafz saath-saath hara, chhooti ayat aur ghalat lafz pakadta hai, aur zabar/zer/pesh ka farq bhi report mein note karta hai. Internet ke bagair, awaaz phone se bahar nahi jaati. Pehli baar Hafiz mode mein ek baar ~107 MB download. Hafiz settings mein 'Sunne wala' se Google par bhi wapas ja sakte hain. Naye Android (15/16) ke liye taiyari.",
+    "ur": "نیا: AI استاد — قرآن پر سکھایا گیا ماڈل اب فون ہی میں تلاوت سنتا ہے: ہر لفظ ساتھ ساتھ سبز، چھوٹی آیت اور غلط لفظ پکڑتا ہے، اور زبر/زیر/پیش کا فرق رپورٹ میں نوٹ کرتا ہے۔ انٹرنیٹ کے بغیر۔ پہلی بار ایک دفعہ تقریباً 107 MB۔",
+    "en": "New: AI Ustad — Tarteel's Quran-trained model now listens on the phone itself: every word turns green as you recite, skipped ayat and wrong words are caught, and vowel (zabar/zer/pesh) slips are noted in the report. No internet, your voice never leaves the phone. One-time download of about 107 MB the first time you start Hafiz mode. You can switch back to Google under Hafiz settings › Listener. Ready for Android 15/16."
   }
 }
