@@ -968,7 +968,7 @@ function drawQuiz(k, ans) {
     $$(".qopt", app).forEach(x => { x.disabled = true; if (+x.dataset.j === Q.a) x.classList.add("ok"); });
     if (!ok) b.classList.add("no");
     $("#fb").innerHTML = `<p class="why"><b>${ok ? "✓ " + t("right") : "✗ " + t("wrong")}</b> ${esc(pick(Q.why))}</p><div class="nav"><span></span><button class="btn pri" id="qc">${t("cont")}</button></div>`;
-    $("#qc").onclick = () => drawQuiz(k + 1, ans.concat(ok));
+    $("#qc").onclick = e => { e.currentTarget.disabled = true; drawQuiz(k + 1, ans.concat(ok)); };   /* a double tap on the last "continue" must not finish (and save) the lesson twice */
   });
 }
 async function finish(ans) {
