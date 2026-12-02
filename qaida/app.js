@@ -88,7 +88,7 @@ function takhtiHTML(t, pn) {
     if (pn !== undefined && b.pg !== pn) { if (b.t === 'rule') ri++; continue; }
     if (b.t === 'bism') h += `<div class="ban bism"><div><i class="bi">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</i></div></div>`;
     else if (b.t === 'dua') h += `<div class="dua"><span class="w ${clsOf(b.it.id)}" data-id="${b.it.id}">${esc(b.it.ar)}</span></div>`;
-    else if (b.t === 'rule') { h += `<div class="hid rule" data-rule="${t.n}-${ri}"><button class="rsay" aria-label="listen">🔊</button>${ruleHTML(b.ur)}</div>`; ri++; }
+    else if (b.t === 'rule') { h += `<div class="hid rule" data-rule="${t.n}-${ri}"${S.ui === 'en' && b.en ? ' dir="ltr" style="text-align:left"' : ''}><button class="rsay" aria-label="listen">🔊</button>${ruleHTML(S.ui === 'en' && b.en ? b.en : b.ur)}</div>`; ri++; }
     else if (b.t === 'sub') h += `<div class="subh"><span>${esc(b.ur)}</span></div>`;
     else if (b.t === 'keys') h += `<div class="keys">${b.ks.map(k => `<b>${esc(k)}</b>`).join('')}</div>`;
     else if (b.t === 'grid') {
@@ -254,7 +254,7 @@ function hijjeList(id) {
     push(nm, gi, [x, RN[base] || '']);
     /* tashdeed first, then the vowel — "baa tashdeed zabar" */
     ms.sort((a, b) => (b === 'tashdeed') - (a === 'tashdeed'));
-    ms.forEach(m => { const u = clip('m:' + m), cp = [x, (RN[base] || '') + ' · ' + (MR[m] || m)]; if (u) push(u, gi, cp); else if (out.length) out[out.length - 1].cap = cp; if (any !== null) any = true; });
+    ms.forEach(m => { const u = (S.ui === 'en' && clip('m:en:' + m)) || clip('m:' + m), cp = [x, (RN[base] || '') + ' · ' + (MR[m] || m)]; if (u) push(u, gi, cp); else if (out.length) out[out.length - 1].cap = cp; if (any !== null) any = true; });
     let s = null;
     if (ms.some(m => m !== 'jazm' && m !== 'tashdeed')) { s = clip('t:' + x) || clip('t:' + x.replace('ّ', '')); prev = x; }
     else { prev += x; s = clip('t:' + prev); }
@@ -457,13 +457,13 @@ const V = new Audio(); let voiceTok = 0;
 function stopVoice() { voiceTok++; try { V.pause(); } catch (e) { } C() && C().stopSpeak(); $$('.speaking').forEach(e => e.classList.remove('speaking')); }
 async function sayUrdu(key, text, el) {
   stopVoice(); stopAll(); const tok = ++voiceTok; el && el.classList.add('speaking');
-  const url = AU['h:' + key];
+  const url = (S.ui === 'en' && AU['h:' + key + '@en']) || AU['h:' + key];
   if (url) await new Promise(r => { V.src = 'a/' + url; V.onended = V.onerror = () => r(); V.play().catch(() => r()); });
   else if (tok === voiceTok) toastOnce(T('noH'));
   if (tok === voiceTok) el && el.classList.remove('speaking');
 }
 function hidSheet(title, key, paras) {
-  sheet(head(title) + paras.map((p, i) => `<div class="hid big" data-say="${key}.${i}"><button class="rsay">🔊</button>${ruleHTML(p)}</div>`).join(''), async e => {
+  sheet(head(title) + paras.map((p, i) => `<div class="hid big" data-say="${key}.${i}"${/[a-z]{3}/i.test(p) && !/[\u0600-\u06ff]/.test(p) ? ' dir="ltr" style="text-align:left"' : ''}><button class="rsay">🔊</button>${ruleHTML(p)}</div>`).join(''), async e => {
     const b = e.target.closest('[data-say]'); if (!b) return;
     if (b.classList.contains('speaking')) { stopVoice(); return; }
     /* play this paragraph and the following ones */
@@ -499,7 +499,7 @@ function bind() { swipe();
   $('#bPlay').onclick = () => playAll();
   $('#bRep').onclick = () => { const o = [1, 2, 3, 5]; S.rep = o[(o.indexOf(S.rep) + 1) % o.length]; save(); $('#repN').textContent = S.rep; toast(T('rep') + ': ' + S.rep); };
   $('#bSabak').onclick = () => modeSetup(false); $('#bLearn').onclick = () => modeSetup(true);
-  const openHid = n => { const t = BYT[n]; if (t && t.hid) hidSheet(T('hid') + ' · ' + T('takhti') + ' ' + t.n, 't' + t.n, t.hid.split('\n')); else toast(T('tap')); };
+  const openHid = n => { const t = BYT[n]; if (t && t.hid) hidSheet(T('hid') + ' · ' + T('takhti') + ' ' + t.n, 't' + t.n, S.ui === 'en' && t.hid_en ? [t.hid_en] : t.hid.split('\n')); else toast(T('tap')); };
   $('#bHelp').onclick = () => openHid(curT);
   const v = $('#pview');
   v.addEventListener('click', e => {
