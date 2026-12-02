@@ -1,0 +1,45 @@
+name: Quran speech models (mirror + ONNX)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/models.yml']
+permissions:
+  contents: write
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install tools
+        run: pip install -q "huggingface_hub>=0.24" "transformers==4.44.2" "optimum[onnxruntime]==1.21.4" torch --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Whisper base ar-quran (transformers.js build) + tiny
+        run: |
+          python - <<'P'
+          from huggingface_hub import snapshot_download
+          snapshot_download('nael239/tasme3-whisper-base-ar-quran-web', local_dir='m/wbase', allow_patterns=['*.json','*.txt','onnx/*'])
+          snapshot_download('TBOGamer22/wav2vec2-quran-phonetics', local_dir='m/w2v', allow_patterns=['*.json','*.safetensors'])
+          P
+          ls -laR m | head -60
+      - name: wav2vec2 phonetics -> ONNX (int8)
+        run: |
+          optimum-cli export onnx --model m/w2v --task automatic-speech-recognition m/w2v-onnx
+          python - <<'P'
+          from onnxruntime.quantization import quantize_dynamic, QuantType
+          quantize_dynamic('m/w2v-onnx/model.onnx','m/w2v-onnx/model_quantized.onnx',weight_type=QuantType.QUInt8)
+          P
+          ls -la m/w2v-onnx
+      - name: Pack
+        run: |
+          mkdir -p out
+          cd m/wbase && tar cf ../../out/whisper-base-ar-quran.tar . && cd ../..
+          cp m/w2v-onnx/model_quantized.onnx out/w2v-quran-phon-q8.onnx
+          cp m/w2v/vocab.json out/w2v-vocab.json; cp m/w2v/preprocessor_config.json out/w2v-preprocessor.json
+          ls -la out
+      - name: Release
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          R=${{ github.repository }}
+          gh release delete models-1 -R $R -y --cleanup-tag 2>/dev/null || true
+          gh release create models-1 out/* -R $R --title "Quran speech models (do not delete)" --notes "Offline Quran recitation models used by Fahmul Quraan and Noorani Qaida (whisper-base-ar-quran by Tarteel AI, wav2vec2-quran-phonetics; Apache-2.0)." --latest=false
