@@ -7,7 +7,7 @@ const CX = {
   cls: { en: "Today's class", ur: "آج کی کلاس", hi: "आज की क्लास" },
   mins: { en: "min", ur: "منٹ", hi: "मिनट" },
   ph: {
-    open: { en: "Opening dua", ur: "شروع کی دعا", hi: "शुरू की दुआ" },
+    open: { en: "Get ready", ur: "تیاری", hi: "तैयारी" },
     practice: { en: "Do it yourself", ur: "خود کر کے دیکھیں", hi: "ख़ुद करके देखें" },
     rev: { en: "Revision of yesterday", ur: "کل کے سبق کی دہرائی", hi: "कल के सबक़ की दोहराई" },
     learn: { en: "Today's lesson", ur: "آج کا سبق", hi: "आज का सबक़" },
@@ -154,7 +154,7 @@ function afterMoments() { CL.done.learnM = 1; CL.done.learn = 1; saveCL(); phLea
 
 function phOpen() {
   const dua = [{ s: 20, a: 114, w: 15 }, { s: 20, a: 114, w: 16 }, { s: 20, a: 114, w: 17 }];
-  shell(`<section class="stage"><h3 class="clsh">🤲 ${pick(CX.ph.open)}</h3><p class="say">${pick(CX.duaT)}</p>
+  shell(`<section class="stage"><h3 class="clsh">🎬 ${pick(CX.ph.open)}</h3><p class="say">${pick(CX.duaT)}</p>
     <h3 class="clsh">🗓️ ${pick(CX.cls)}</h3><p class="mini">${pick(CX.agenda)}</p>
     <ol class="agenda">${CL.phases.map(p => `<li><span>${pick(CX.ph[p[0]])}</span><b>~${num(p[1])} ${pick(CX.mins)}</b></li>`).join("")}</ol></section>`);
   setTimeout(() => { CL.done.open = 1; saveCL(); updNext(); }, 15000);

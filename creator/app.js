@@ -327,7 +327,7 @@ function route() {
   if (v === "cert" && a) return viewCert(a);
   if (v === "offline") return viewOffline();
   if (v === "keys") return viewKeys();
-  if (v === "lab") return viewLab();
+  if (v === "lab") { location.hash = "home"; return; }   /* the Arabic Makharij Lab belongs to the Tajweed app, not to the creator courses */
   if (v === "plan") return viewPlan(a || "editing");
   return viewHome();
 }
