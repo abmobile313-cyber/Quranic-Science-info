@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Install tools
-        run: pip install -q "huggingface_hub>=0.24" "transformers==4.44.2" "optimum[onnxruntime]==1.21.4" torch --extra-index-url https://download.pytorch.org/whl/cpu
+        run: pip install -q huggingface_hub transformers onnx onnxruntime torch --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Whisper base ar-quran (transformers.js build) + tiny
         run: |
           python - <<'P'
@@ -24,10 +24,16 @@ jobs:
           ls -laR m | head -60
       - name: wav2vec2 phonetics -> ONNX (int8)
         run: |
-          optimum-cli export onnx --model m/w2v --task automatic-speech-recognition m/w2v-onnx
+          mkdir -p m/w2v-onnx
           python - <<'P'
+          import torch
+          from transformers import Wav2Vec2ForCTC
+          m = Wav2Vec2ForCTC.from_pretrained('m/w2v').eval()
+          x = torch.zeros(1, 16000)
+          torch.onnx.export(m, (x,), 'm/w2v-onnx/model.onnx', input_names=['input_values'], output_names=['logits'],
+                            dynamic_axes={'input_values': {0: 'b', 1: 't'}, 'logits': {0: 'b', 1: 'f'}}, opset_version=14, dynamo=False)
           from onnxruntime.quantization import quantize_dynamic, QuantType
-          quantize_dynamic('m/w2v-onnx/model.onnx','m/w2v-onnx/model_quantized.onnx',weight_type=QuantType.QUInt8)
+          quantize_dynamic('m/w2v-onnx/model.onnx', 'm/w2v-onnx/model_quantized.onnx', weight_type=QuantType.QUInt8)
           P
           ls -la m/w2v-onnx
       - name: Pack
