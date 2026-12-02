@@ -1,10 +1,10 @@
 {
-  "code": 11,
-  "name": "1.0.11",
-  "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-11/NooraniQaida.apk",
+  "code": 12,
+  "name": "1.0.12",
+  "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-12/NooraniQaida.apk",
   "notes": {
-    "ru": "Naya: poore qaida mein ab ek hi saaf awaaz — huroof, hijje, alfaaz, Urdu hidayaat, qawaid aur English sab ek hi aawaz mein, bachchon ke liye naram lehja. Alfaaz ke aakhir mein ghalat waqf durust, har harf ka makhraj dobara jaancha gaya. Ibtidayi hidayaat (pehle safhaat) ki awaaz bhi shamil.",
-    "ur": "نیا: پورے قاعدے میں اب ایک ہی صاف آواز — حروف، ہجے، الفاظ، اردو ہدایات، قواعد اور انگریزی سب ایک ہی آواز میں، بچوں کے لیے نرم لہجہ۔ الفاظ کے آخر میں غلط وقف درست، ہر حرف کا مخرج دوبارہ جانچا گیا۔ ابتدائی ہدایات کی آواز بھی شامل۔",
-    "en": "New: one clear voice across the whole qaida — letters, spelling, words, Urdu instructions, rules and English, in a gentle tone for children. Wrong stops at word endings fixed and every letter's articulation re-checked. The opening instructions now have audio too."
+    "ru": "Huroof, hijje aur takhti ke tamam alfaaz ki awaaz wapas pehli wali saaf bachchon wali awaaz mein kar di gayi. Takhti ki hidayat aur qawaid ki awaaz alag, naram awaaz mein.",
+    "ur": "حروف، ہجے اور تختی کے تمام الفاظ کی آواز پہلی والی صاف بچوں والی آواز میں واپس کر دی گئی۔ تختی کی ہدایات اور قواعد کی آواز الگ، نرم آواز میں۔",
+    "en": "Letters, spelling and all takhti words are back in the earlier clear children's voice. The takhti instructions and rules keep their own soft narration voice."
   }
 }
