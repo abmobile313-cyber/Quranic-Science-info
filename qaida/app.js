@@ -348,7 +348,7 @@ async function practiseOne(id) {
 /* the on-phone Quran listening model: offered once, downloaded once (about 95 MB), then works without internet */
 async function aiOffer() {
   const Q = window.QaidaASR; if (!Q || Q.state() !== 'none' || !window.QaidaModel || !QaidaModel.downloadModel) return;
-  if (S.aiNo && Date.now() - S.aiNo < 3 * 864e5) return;
+  if (S.aiNo && Date.now() - S.aiNo < 3 * 864e5 && !document.documentElement.hasAttribute('data-play')) return;
   const a = await ask(T('aiQ'), [[T('aiYes'), 'r'], [T('aiLater'), 'n']]);
   if (a !== 'r') { S.aiNo = Date.now(); save(); return; }
   const box = document.createElement('div'); box.id = 'aidl'; box.innerHTML = `<div><b>${esc(T('aiDl'))}</b><i><s></s></i><small>0%</small></div>`; document.body.appendChild(box);

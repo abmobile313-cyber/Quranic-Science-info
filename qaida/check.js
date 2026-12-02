@@ -73,11 +73,14 @@ window.__qaidaSpeech = (type, text) => {
 };
 function finish(list) { clearTimeout(timer); const c = cb; cb = null; partial = ''; if (!c) return; c.res({ list: list || [], ...score(c.ar, list || []) }); }
 function fail(why) { clearTimeout(timer); const c = cb; cb = null; if (c) c.res({ list: [], ok: false, score: 0, err: why || 'err' }); }
-function available() { if (ai()) return true; if (native()) { try { return QaidaAndroid.speechAvailable(); } catch (e) { return true; } } return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+/* Play Store copy (children's app): voice is checked only on the phone, never by an online service */
+const playCopy = () => document.documentElement.hasAttribute('data-play');
+function available() { if (ai()) return true; if (playCopy()) return false; if (native()) { try { return QaidaAndroid.speechAvailable(); } catch (e) { return true; } } return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
 const ai = () => window.QaidaASR && QaidaASR.state() === 'ready';
 function listen(ar, opt) {
   opt = opt || {};
   /* the on-phone Quran model (no internet, voice stays on the phone) when it is downloaded */
+  if (!ai() && playCopy()) return Promise.resolve({ list: [], ok: false, score: 0, err: 'noai' });
   if (ai()) return QaidaASR.listen(ar, { onBegin: opt.onBegin, onLevel: opt.onLevel }).then(r => r).catch(() => ({ list: [], ok: false, score: 0, err: 'ai' }));
   return new Promise(res => {
     stopListen(); cb = { ar, res, onPartial: opt.onPartial }; partial = '';
