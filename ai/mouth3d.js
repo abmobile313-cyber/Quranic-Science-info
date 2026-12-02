@@ -28,9 +28,9 @@
     l6: P({ d: { 0: [970, 562], 1: [948, 563], 2: [900, 569], 3: [850, 569] }, c: [972, 560] }),
     l7: P({ d: { 0: [985, 637], 1: [957, 583], 2: [905, 569], 3: [850, 569] }, c: [984, 628], air: "teeth" }),
     l8: P({ d: { 0: [1012, 622], 1: [986, 612], 2: [930, 598], 3: [872, 584] }, c: [1010, 619], air: "teeth" }),
-    s1: P({ l: [-26, -16], c: [1019, 621], air: "lips", jaw: 2 }),
-    s2: P({ u: [2, 7], l: [-2, -14], c: [1062, 624], air: null, jaw: 0, vib: "lips" }),
-    kh: P({ vel: 1, u: [2, 7], l: [-2, -14], c: [1000, 425], glow: "nose", air: "nose", jaw: 0, vib: "nose" })
+    s1: P({ l: [-6, -4], c: [1019, 621], air: "lips", jaw: 2 }),
+    s2: P({ u: [1, 2], l: [-1, -3], c: [1062, 624], air: null, jaw: 0, vib: "lips" }),
+    kh: P({ vel: 1, u: [1, 2], l: [-1, -3], c: [1000, 425], glow: "nose", air: "nose", jaw: 0, vib: "nose" })
   };
   const HEAVY = "خصضغطقظ", HUSH = "فحثهشخصسكت"; // mahmoosah (whispered) letters: the voice box does not buzz
   /* lips + jaw for every letter: [upper dx, upper dy, lower dx, lower dy, jaw].  dx>0 = pushed forward (rounded), dx<0 = pulled back (spread),
@@ -49,7 +49,7 @@
   function addVowel(p, v) {
     if (!v || v === "0") return p;
     p.c = null; p.air = p.air === "nose" ? "nose" : "mouth";
-    const lipLetter = p.l[1] < -8; // ف ب م: the lips open from the closure
+    const lipLetter = p.u[1] >= 1.5 && p.l[1] <= -2; // ف ب م: the lips open from the closure
     if (v === "a") { p.jaw = Math.max(p.jaw, 14); p.u = [p.u[0], Math.min(p.u[1], 0) - 7]; p.l = [Math.min(p.l[0], 0), 11]; for (const i of [3, 4, 5, 6, 7]) p.d[i] = [p.d[i][0], Math.max(p.d[i][1], 600 + (i - 3) * 2)]; }
     if (v === "u") { p.jaw = 3; p.u = [34, 4]; p.l = [34, -10]; for (const i of [5, 6, 7, 8]) p.d[i] = [p.d[i][0], p.d[i][1] - 14]; }
     if (v === "i") { p.jaw = 5; p.u = [-14, -1]; p.l = [-14, 2]; for (const i of [1, 2, 3, 4]) p.d[i] = [p.d[i][0], p.d[i][1] - 12]; }
@@ -94,12 +94,20 @@
   const AIRNOSE = "M540,1120 C538,1040 536,980 535,945 C534,880 528,820 530,780 C532,720 548,660 560,600 C572,540 600,500 660,470 C760,430 880,425 960,440 C1020,452 1080,470 1160,470";
   /* ---------- WebGL ---------- */
   const VS = "attribute vec2 p;attribute vec2 t;uniform vec2 o;uniform float s;varying vec2 v;void main(){v=(t-o)/s;vec2 q=(p-o)/s;gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0.,1.);}";
-  const FS = "precision mediump float;varying vec2 v;uniform sampler2D tex;uniform sampler2D msk;uniform vec3 sel;uniform float um;void main(){vec4 c=texture2D(tex,v);float a=um>.5?dot(texture2D(msk,v).rgb,sel):1.;gl_FragColor=vec4(c.rgb*a,a);}";
+  const FS = "precision mediump float;varying vec2 v;uniform sampler2D tex;uniform sampler2D msk;uniform sampler2D msk2;uniform vec3 sel;uniform float um;void main(){vec4 c=texture2D(tex,v);float a=um>1.5?dot(texture2D(msk2,v).rgb,sel):(um>.5?dot(texture2D(msk,v).rgb,sel):1.);gl_FragColor=vec4(c.rgb*a,a);}";
   function grid(x0, y0, x1, y1, st) {
     const nx = Math.ceil((x1 - x0) / st), ny = Math.ceil((y1 - y0) / st), V = [], I = [];
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) V.push([x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny]);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; I.push(a, b, c, b, d, c); }
     return { V, I: new Uint16Array(I) };
+  }
+  /* the plate grid with a CUT along the bite line: the upper and the lower half of the mouth are separate pieces there, so the teeth never stretch when the jaw opens */
+  function gridCut(x0, y0, x1, y1, st, cutY) {
+    const nx = Math.ceil((x1 - x0) / st), ny = Math.ceil((y1 - y0) / st), V = [], side = [], I = [], rows = [];
+    for (let j = 0; j <= ny; j++) { const y = y0 + (y1 - y0) * j / ny; if (Math.abs(y - cutY) < 1e-6) { rows.push([y, -1]); rows.push([y, 1]); } else rows.push([y, 0]); }
+    rows.forEach(([y, sd]) => { for (let i = 0; i <= nx; i++) { V.push([x0 + (x1 - x0) * i / nx, y]); side.push(sd); } });
+    for (let r = 0; r < rows.length - 1; r++) { if (rows[r][1] === -1 && rows[r + 1][1] === 1) continue; for (let i = 0; i < nx; i++) { const a = r * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; I.push(a, b, c, b, d, c); } }
+    return { V, I: new Uint16Array(I), side };
   }
   const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -112,8 +120,8 @@
   function ok() { try { const c = document.createElement("canvas"); return !!(c.getContext("webgl") || c.getContext("experimental-webgl")); } catch (e) { return false; } }
   function load(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
 
-  function Lab(svgEl, lang) {
-    const base = SRC;
+  function Lab(svgEl, lang, opts) {
+    const base = SRC, XR = !!(opts && opts.xray);
     const wrap = document.createElement("div"); wrap.className = "ml3";
     const cv = document.createElement("canvas"); cv.className = "ml3c";
     const ov = document.createElementNS(NS, "svg"); ov.setAttribute("viewBox", `${O[0]} ${O[1]} ${S} ${S}`); ov.setAttribute("class", "ml3o");
@@ -129,21 +137,21 @@
     const gl = cv.getContext("webgl", { premultipliedAlpha: true, alpha: false, antialias: true });
     let cur = JSON.parse(JSON.stringify(REST)), raf = 0, ready = false, showLbl = true, L = lang;
     // meshes in image coordinates
-    const MT = grid(540, 512, 1036, 852, 9), MV = grid(546, 500, 660, 656, 6), MU = grid(1018, 550, 1122, 628, 5), ML = grid(1014, 622, 1112, 708, 5);
-    let prog, prog2, buf, ibuf, texB, texP, texM, U = {};
-    function setup(imB, imP, imM) {
+    const MT = grid(540, 512, 1036, 852, 9), MV = grid(546, 500, 660, 656, 6), MU = grid(1030, 548, 1144, 628, 4), ML = grid(1022, 622, 1144, 728, 4);
+    let prog, prog2, buf, ibuf, texB, texP, texM, texL, U = {};
+    function setup(imB, imP, imM, imL) {
       const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
       prog2 = gl.createProgram(); gl.attachShader(prog2, sh(gl.VERTEX_SHADER, "attribute vec2 p;attribute vec4 k;uniform vec2 o;uniform float s;varying vec4 c;void main(){c=k;vec2 q=(p-o)/s;gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0.,1.);}"));
       gl.attachShader(prog2, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec4 c;void main(){gl_FragColor=c;}")); gl.linkProgram(prog2);
       prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-      ["o", "s", "tex", "msk", "sel", "um"].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+      ["o", "s", "tex", "msk", "msk2", "sel", "um"].forEach(n => U[n] = gl.getUniformLocation(prog, n));
       const tx = (im, unit) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
         return t; };
-      texB = tx(imB, 0); texP = tx(imP, 1); texM = tx(imM, 2);
+      texB = tx(imB, 0); texP = tx(imP, 1); texM = tx(imM, 2); texL = tx(imL, 3);
       buf = gl.createBuffer(); ibuf = gl.createBuffer();
-      gl.uniform2f(U.o, O[0], O[1]); gl.uniform1f(U.s, S); gl.uniform1i(U.msk, 2);
+      gl.uniform2f(U.o, O[0], O[1]); gl.uniform1f(U.s, S); gl.uniform1i(U.msk, 2); gl.uniform1i(U.msk2, 3);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       ready = true; resize(); frame(cur);
     }
@@ -152,7 +160,7 @@
       if (cv.width !== w) { cv.width = cv.height = w; }
       gl && gl.viewport(0, 0, cv.width, cv.height);
     }
-    function drawMesh(M, pos, texUnit, sel) {
+    function drawMesh(M, pos, texUnit, sel, mu) {
       const n = M.V.length, data = new Float32Array(n * 4);
       for (let k = 0; k < n; k++) { data[k * 4] = pos[k][0]; data[k * 4 + 1] = pos[k][1]; data[k * 4 + 2] = M.V[k][0]; data[k * 4 + 3] = M.V[k][1]; }
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
@@ -160,35 +168,36 @@
       gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 16, 0);
       gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 16, 8);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, M.I, gl.DYNAMIC_DRAW);
-      gl.uniform1i(U.tex, texUnit); gl.uniform1f(U.um, sel ? 1 : 0); gl.uniform3fv(U.sel, sel || [0, 0, 0]);
+      gl.uniform1i(U.tex, texUnit); gl.uniform1f(U.um, sel ? (mu || 1) : 0); gl.uniform3fv(U.sel, sel || [0, 0, 0]);
       gl.drawElements(gl.TRIANGLES, M.I.length, gl.UNSIGNED_SHORT, 0);
     }
-    /* the dark space between open lips (the plate behind it is only a smear): soft maroon that fades out at both ends, drawn under the lips */
-    function gapFill(p) {
-      const top = 604 + Math.min(0, p.u[1]) * .6, bot = 640 + p.l[1] + (p.jaw || 0), a = [0, .95, .95, 0], xs = [1026, 1048, 1086 + p.u[0] * .3, 1104 + p.u[0] * .3], D = [];
-      for (let i = 0; i < 4; i++) for (const y of [top, bot]) D.push(xs[i], y, .10 * a[i], .03 * a[i], .04 * a[i], a[i]);
+    /* what is seen through the open mouth: the dark inside, fading into the dark background (drawn first, the plate covers it again wherever there is tissue) */
+    function mouthBack() {
+      const NV = XR ? [.016, .047, .094] : [.047, .082, .137], MR = XR ? [.02, .055, .105] : [.19, .06, .08], xs = [860, 930, 1030, 1085, 1150], col = [[MR[0], MR[1], MR[2], 0], [MR[0], MR[1], MR[2], 1], [MR[0], MR[1], MR[2], 1], [NV[0], NV[1], NV[2], 1], [NV[0], NV[1], NV[2], 1]], D = [];
+      for (let i = 0; i < 5; i++) for (const y of [560, 800]) { const c = col[i]; D.push(xs[i], y, c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3]); }
       gl.useProgram(prog2); gl.uniform2f(gl.getUniformLocation(prog2, "o"), O[0], O[1]); gl.uniform1f(gl.getUniformLocation(prog2, "s"), S);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(D), gl.DYNAMIC_DRAW);
       const ap = gl.getAttribLocation(prog2, "p"), ak = gl.getAttribLocation(prog2, "k");
       gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(ak); gl.vertexAttribPointer(ak, 4, gl.FLOAT, false, 24, 8);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 8); gl.disableVertexAttribArray(ak); gl.useProgram(prog);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 10); gl.disableVertexAttribArray(ak); gl.useProgram(prog);
     }
-    const MP = grid(O[0], O[1], O[0] + S, O[1] + S, 16);
+    /* the lower jaw: behind the teeth it bends smoothly; in front (teeth, gum, lip, chin) it is one hard piece below the bite line y=626 */
+    const jawW = (v, sd) => { const f = sm(900, 950, v[0]), fr = sd === 1 ? f : sd === -1 ? 0 : v[1] >= 634 ? f : 0; return Math.max(sm(640, 760, v[1]) * sm(690, 860, v[0]), fr); };
+    const MP = gridCut(O[0], O[1], O[0] + S, O[1] + S, 8, 626);
     /* the plate itself moves too: throat walls close in (halq letters), the voice box rises, the lower jaw opens */
-    function plateWarp(v, p) {
+    function plateWarp(v, p, sd) {
       let x = v[0], y = v[1];
       if (p.thr) { const dx = v[0] - p.tc[0], dy = v[1] - p.tc[1], w = Math.exp(-(dx * dx) / (2 * 60 * 60) - (dy * dy) / (2 * 55 * 55)); x -= dx * .42 * p.thr * w; }
       if (p.lar) { const dx = v[0] - 545, dy = v[1] - 960, w = Math.exp(-(dx * dx + dy * dy) / (2 * 85 * 85)); y -= p.lar * w; }
-      if (p.jaw) { const w = sm(640, 760, v[1]) * sm(690, 860, v[0]) * (1 - sm(1150, 1200, v[0])); y += p.jaw * w; x -= p.jaw * .25 * w; }
+      if (p.jaw) { const w = jawW(v, sd) * (1 - sm(1150, 1200, v[0])); y += p.jaw * w; x -= p.jaw * .25 * w; }
       return [x, y];
     }
-    const jawW = v => sm(640, 760, v[1]) * sm(690, 860, v[0]);
-    function frame(p0) {
+        function frame(p0) {
       if (!ready) return;
       /* lips and jaw are drawn a little bigger than anatomy so a student can SEE round (و ُ), spread (ي ِ), open (ا َ) and closed (ب م) from a phone */
-      const p = Object.assign({}, p0, { jaw: (p0.jaw || 0) * 2.5, u: [p0.u[0] * 1.8, p0.u[1] * 1.6], l: [p0.l[0] * 1.8, p0.l[1] * 1.6] });
-      gl.clearColor(0.04, 0.06, 0.09, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-      drawMesh(MP, MP.V.map(v => plateWarp(v, p)), 1, null);            // plate (tongue, velum and lips removed), warped
+      const p = Object.assign({}, p0, { jaw: (p0.jaw || 0) * 2.5, u: [Math.max(p0.u[0], -6), p0.u[1] * 1.3], l: [Math.max(p0.l[0], -6), p0.l[1] * 1.3] });
+      XR ? gl.clearColor(0.016, 0.047, 0.094, 1) : gl.clearColor(0.047, 0.082, 0.137, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      mouthBack(); drawMesh(MP, MP.V.map((v, k) => plateWarp(v, p, MP.side[k])), 1, null);            // plate (tongue, velum and lips removed), warped
       // soft palate: lowered = 1 (breathing / nasal), raised = 0 (closes the nose)
       const dv = [(UVUP[0] - UVULA[0]) * (1 - p.vel), (UVUP[1] - UVULA[1]) * (1 - p.vel)];
       drawMesh(MV, MV.V.map(v => { const w = sm(0, 150, Math.hypot(v[0] - VATT[0], v[1] - VATT[1])); return [v[0] + dv[0] * w, v[1] + dv[1] * w]; }), 0, [0, 0, 1]);
@@ -202,10 +211,10 @@
         const jw = (p.jaw || 0) * sm(600, 760, v[1]) * .6;
         return [v[0] + f * dx / sw, v[1] + f * dy / sw + jw];
       }), 0, [1, 0, 0]);
-      if (p.jaw > 8 || p.u[1] < -4 || p.l[1] > 4) gapFill(p);
-      // lips: the inner edge stays on the teeth, the outer part moves
-      drawMesh(MU, MU.V.map(v => { const w = sm(1020, 1085, v[0]); return [v[0] + p.u[0] * w, v[1] + p.u[1] * w * sm(560, 615, v[1])]; }), 0, [0, 1, 0]);
-      drawMesh(ML, ML.V.map(v => { const w = sm(1016, 1080, v[0]) * (0.25 + 0.75 * sm(705, 640, v[1])); return [v[0] + p.l[0] * w - (p.jaw || 0) * .25, v[1] + p.l[1] * w + (p.jaw || 0)]; }), 0, [0, 1, 0]);
+            // lips: two soft-edged pieces over a clean plate. The upper lip is fixed to the face at its top and moves more and more towards its free edge;
+      // the lower lip rides on the jaw (same movement as the teeth and chin) plus its own shaping, which fades out into the chin
+      drawMesh(MU, MU.V.map(v => { const w = sm(556, 606, v[1]); return [v[0] + p.u[0] * w * sm(1034, 1100, v[0]), v[1] + p.u[1] * w]; }), 0, [1, 0, 0], 2);
+      drawMesh(ML, ML.V.map(v => { const w = 1 - sm(676, 714, v[1]), j = p.jaw || 0; return [v[0] + p.l[0] * w * sm(1026, 1100, v[0]) - j * .25, v[1] + p.l[1] * w + j]; }), 0, [0, 1, 0], 2);
     }
     function overlay(p, ch) {
       const pt = q("m3pt"), chEl = q("m3ch");
@@ -300,7 +309,8 @@
       raf = requestAnimationFrame(step);
     }
     labels();
-    if (gl) Promise.all([load(base.replace(/mouth3d\.js.*$/, "mk/mkb.webp")), load(base.replace(/mouth3d\.js.*$/, "mk/mkp.webp")), load(base.replace(/mouth3d\.js.*$/, "mk/mkm.png"))]).then(a => setup(...a)).catch(() => {});
+    const mk = f => base.replace(/mouth3d\.js.*$/, "mk/" + f);
+    if (gl) Promise.all([load(mk(XR ? "mkbx.webp" : "mkb.webp")), load(mk(XR ? "mkqx.webp" : "mkq.webp")), load(mk("mkm.png")), load(mk("mkl.png"))]).then(a => setup(...a)).catch(() => {});
     const onResize = () => { if (ready) { resize(); frame(cur); } }; window.addEventListener("resize", onResize);
     return {
       to(ch, zone, ms, vowel) { return go(letterPose(ch, zone, vowel), ms || 650, ch); },

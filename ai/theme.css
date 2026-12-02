@@ -117,3 +117,21 @@ main.wrap{padding-bottom:110px}
 .anls{font:600 12px/1.3 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;color:#9fb3c4}
 .anl{display:flex;flex-wrap:wrap;gap:6px}.anlb{min-width:44px;min-height:44px;border-radius:12px;border:1px solid #8a6a2a;background:#161f29;color:#ffe08a;font-size:24px;line-height:1;cursor:pointer;padding:6px 10px 2px}.anlb:active{background:#ffd56a;color:#1c1712}
 @media (prefers-reduced-motion:reduce){.ana .anpt.sel .anring,.ana .anpt.act .anring{animation:none}}
+
+/* ---- X-ray view: the head is a real radiograph; film grain, scan bar, ruler and corner brackets sit on top ---- */
+.ml3.mlx{background:#040c18}
+.mlxr{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden;border-radius:inherit}
+.mlxg{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(150,210,255,.045) 0 1px,transparent 1px 3px)}
+.mlxv{position:absolute;inset:0;background:radial-gradient(120% 100% at 50% 45%,transparent 55%,rgba(2,8,18,.55) 100%)}
+.mlxs{position:absolute;left:0;right:0;height:18%;top:-18%;background:linear-gradient(180deg,transparent,rgba(120,210,255,.10) 55%,rgba(170,230,255,.22) 96%,transparent);animation:mlxscan 6.5s linear infinite}
+@keyframes mlxscan{to{top:100%}}
+.mlxk{position:absolute;top:6%;bottom:6%;width:14px}
+.mlxk.l{left:6px}
+.mlxk i{position:absolute;left:0;width:6px;height:1px;background:rgba(160,220,255,.55)}
+.mlxk i.big{width:12px;background:rgba(190,235,255,.85)}
+.mlxh{position:absolute;left:26px;top:9px;display:flex;flex-direction:column;gap:1px;font:600 10px/1.1 Outfit,system-ui,sans-serif;letter-spacing:.14em;color:rgba(190,235,255,.85)}
+.mlxh b{font-size:13px;letter-spacing:.22em;color:#d9f3ff;text-shadow:0 0 8px rgba(110,200,255,.8)}
+.mlxc{position:absolute;width:16px;height:16px;border:0 solid rgba(160,220,255,.7)}
+.mlxc.tl{left:8px;top:8px;border-width:1.5px 0 0 1.5px}.mlxc.tr{right:8px;top:8px;border-width:1.5px 1.5px 0 0}
+.mlxc.bl{left:8px;bottom:8px;border-width:0 0 1.5px 1.5px}.mlxc.br{right:8px;bottom:8px;border-width:0 1.5px 1.5px 0}
+@media (prefers-reduced-motion:reduce){.mlxs{animation:none;display:none}}

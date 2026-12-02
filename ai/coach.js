@@ -494,6 +494,167 @@
     }
   }
 
+  /* ================= Sabak Sunao: recite a word / ayah, the Ustad tells every mistake (under the Makharij Lab) ================= */
+  const SBX = {
+    title: L("Recite your lesson", "سبق سنائیں", "सबक़ सुनाइए"),
+    sub: L("Pick a word or an ayah, press the mic and recite. Your Ustad listens and tells you every mistake: wrong letter, wrong harakat, missing word. Then he shows it on the 3D mouth.", "کوئی لفظ یا آیت چنیں، مائیک دبائیں اور پڑھیں۔ استاد سنتا ہے اور ہر غلطی بتاتا ہے: غلط حرف، غلط حرکت، چھوٹا ہوا لفظ۔ پھر 3D منہ میں دکھاتا ہے۔", "कोई लफ़्ज़ या आयत चुनिए, माइक दबाइए और पढ़िए। उस्ताद सुनता है और हर ग़लती बताता है: ग़लत हर्फ़, ग़लत हरकत, छूटा लफ़्ज़। फिर 3D मुँह में दिखाता है।"),
+    words: L("Words", "الفاظ", "लफ़्ज़"), ayahs: L("Ayahs", "آیات", "आयतें"), more: L("More ayahs in Tajweed Coach →", "مزید آیات تجوید کوچ میں ←", "और आयतें तजवीद कोच में →"),
+    ready: L("Press the mic and recite", "مائیک دبائیں اور پڑھیں", "माइक दबाइए और पढ़िए"), say: L("Recite this", "یہ پڑھیں", "यह पढ़िए"),
+    qari: L("Hear the qari", "قاری کو سنیں", "क़ारी को सुनिए"), watch: L("Watch the qari's mouth", "قاری کا منہ دیکھیں", "क़ारी का मुँह देखिए"),
+    stopQ: L("Tap again to finish", "ختم کرنے کے لیے دوبارہ دبائیں", "ख़त्म करने के लिए फिर दबाइए"),
+    best: L("Best", "بہترین", "बेहतरीन"), tries: L("tries", "کوششیں", "कोशिशें"),
+    nM: L("{n} mistakes found", "{n} غلطیاں ملیں", "{n} ग़लतियाँ मिलीं"), n1: L("1 mistake found", "1 غلطی ملی", "1 ग़लती मिली"), n0: L("No mistakes", "کوئی غلطی نہیں", "कोई ग़लती नहीं"),
+    cLetter: L("Letters", "حروف", "हुरूफ़"), cHarakat: L("Harakat", "حرکات", "हरकात"), cMissed: L("Missed words", "چھوٹے الفاظ", "छूटे लफ़्ज़"), cExtra: L("Extra words", "اضافی الفاظ", "ज़्यादा लफ़्ज़"),
+    mk: L("Mistake {n}", "غلطی {n}", "ग़लती {n}"), okTile: L("Correct", "درست", "सही"), hT: L("Harakat / length", "حرکت / مدّ", "हरकत / मद"), lT: L("Wrong letter", "غلط حرف", "ग़लत हर्फ़"), mT: L("Not heard", "سنائی نہیں دیا", "सुनाई नहीं दिया"),
+    again: L("Recite again", "دوبارہ سنائیں", "फिर सुनाइए"), nextW: L("Next", "اگلا", "अगला"), see3d: L("Show in 3D", "3D میں دیکھیں", "3D में देखिए"),
+    legend: L("Green = correct · Orange = harakat · Red = letter or missing", "سبز = درست · نارنجی = حرکت · سرخ = حرف یا چھوٹا ہوا", "हरा = सही · नारंगी = हरकत · लाल = हर्फ़ या छूटा"),
+    note: L("The AI listens to your voice and checks words, letters and harakat. It needs internet. Very fine rules (exact length of ghunnah) are best checked by listening to the qari again.", "AI آپ کی آواز سن کر الفاظ، حروف اور حرکات جانچتا ہے۔ انٹرنیٹ ضروری ہے۔ بہت باریک قواعد (غنہ کی ٹھیک مقدار) کے لیے قاری کو دوبارہ سنیں۔", "AI आपकी आवाज़ सुनकर लफ़्ज़, हुरूफ़ और हरकात जाँचता है। इंटरनेट ज़रूरी है। बहुत बारीक क़ायदों (ग़ुन्ना की सही मिक़दार) के लिए क़ारी को फिर सुनिए।"),
+    perfect: L("Mashallah! Not a single mistake. Recite it once more to make it strong.", "ماشاء اللہ! ایک بھی غلطی نہیں۔ پکا کرنے کے لیے ایک بار اور پڑھیں۔", "माशा अल्लाह! एक भी ग़लती नहीं। पक्का करने के लिए एक बार और पढ़िए।"),
+    fixFirst: L("Fix the first mistake first, then recite again.", "پہلے پہلی غلطی ٹھیک کریں، پھر دوبارہ پڑھیں۔", "पहले पहली ग़लती ठीक कीजिए, फिर दोबारा पढ़िए।")
+  };
+  const sx = k => P(SBX[k]);
+  const SB_CSS = `
+.sbk{margin:22px 0 8px;padding:16px;border-radius:24px;border:1px solid var(--line);background:linear-gradient(180deg,var(--card2),var(--card));box-shadow:0 22px 50px -30px rgba(0,0,0,.8);position:relative;overflow:hidden}
+.sbk:before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,transparent,var(--gold),var(--cg,#2cc4f2),transparent);opacity:.8}
+.sbk h3{margin:0 0 4px;font-size:20px;display:flex;gap:8px;align-items:center}.sbk .sbsub{margin:0 0 12px;color:var(--mut);font-size:14px;line-height:1.7}
+.sbk .sbrow{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;align-items:center}.sbk .sbrow small{color:var(--mut);font-size:12px;letter-spacing:.04em;margin-inline-end:2px}
+.sbk .sbc{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:3px 14px;font:400 22px/1.7 "Amiri Quran","Noto Naskh Arabic",serif;color:var(--gold2);position:relative;transition:transform .15s,border-color .15s}
+.sbk .sbc.q{font-size:17px}.sbk .sbc.on{background:rgba(227,170,60,.2);border-color:var(--gold);box-shadow:0 0 0 3px rgba(227,170,60,.22)}.sbk .sbc:active{transform:scale(.96)}
+.sbk .sbc i{position:absolute;top:-6px;inset-inline-end:-2px;font:700 10px Outfit,system-ui;font-style:normal;background:var(--ok);color:#06210f;border-radius:999px;padding:1px 6px}
+.sbk .sbmore{font-size:13px;color:var(--cg,#2cc4f2)}
+.sbk .sbt{margin:12px 0;padding:14px 12px;border-radius:20px;border:1px solid var(--line);background:rgba(150,120,60,.09);text-align:center}
+.sbk .sbt .lab{font-size:12px;color:var(--mut);letter-spacing:.05em;text-transform:uppercase}
+.sbk .sbtw{direction:rtl;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px}
+.sbk .sbw{font:400 clamp(30px,8vw,52px)/1.7 "Amiri Quran","Noto Naskh Arabic",serif;color:var(--gold2);background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:0 14px;min-height:60px;transition:background .3s,border-color .3s,box-shadow .3s}
+.sbk .sbw.ok{border-color:var(--ok);background:rgba(63,207,142,.15)}.sbk .sbw.harakat{border-color:#f6a53c;background:rgba(246,165,60,.17)}.sbk .sbw.letter,.sbk .sbw.missed{border-color:var(--bad);background:rgba(255,107,107,.17)}.sbk .sbw.unsure{border-style:dashed;border-color:var(--mut)}
+.sbk .sbw.hl{box-shadow:0 0 0 4px rgba(44,196,242,.4)}
+.sbk .sbacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}.sbk .sbacts .btn{padding:8px 14px;font-size:14px}
+.sbk .sbm{display:grid;justify-items:center;gap:8px;margin:14px 0 4px}
+.sbk .sbmic{width:104px;height:104px;border-radius:50%;border:0;color:#fff;font-size:38px;background:radial-gradient(circle at 35% 30%,#e4476a,var(--mar2,#a01d34) 60%,var(--mar,#6e1020));box-shadow:0 16px 36px -12px rgba(160,29,52,.95),0 0 0 6px rgba(255,255,255,.04);position:relative;transition:transform .15s}
+.sbk .sbmic:active{transform:scale(.94)}.sbk .sbmic.on{background:radial-gradient(circle at 35% 30%,#ff8d8d,#e0344f 60%,#a01d34);animation:sbp 1.1s infinite}
+@keyframes sbp{50%{box-shadow:0 16px 36px -12px rgba(255,107,107,.95),0 0 0 20px rgba(255,107,107,0)}}
+.sbk .sbmic.th{background:radial-gradient(circle at 35% 30%,#5bd6ff,#1b8fb8 60%,#0f5a78);animation:sbs 1.2s linear infinite}@keyframes sbs{to{filter:hue-rotate(25deg)}}
+.sbk .sbbars{display:flex;gap:4px;align-items:flex-end;height:26px}.sbk .sbbars i{width:5px;height:4px;border-radius:3px;background:linear-gradient(180deg,var(--gold),var(--ok));transition:height .07s}
+.sbk .sbst{font-size:14px;color:var(--mut);min-height:22px;text-align:center}
+.sbk .sbres{display:grid;gap:12px;margin-top:10px}
+.sbk .sbhead{display:flex;gap:16px;align-items:center;padding:14px;border-radius:20px;border:1px solid var(--line);background:rgba(150,120,60,.09)}
+.sbk .sbring{--p:0;--c:var(--ok);width:104px;height:104px;border-radius:50%;flex:none;background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.09) 0);display:grid;place-items:center;box-shadow:0 0 28px -8px var(--c)}
+.sbk .sbring span{width:82px;height:82px;border-radius:50%;background:var(--bg2);display:grid;place-items:center;font:800 26px Outfit,system-ui}
+.sbk .sbring.mid{--c:#f6a53c}.sbk .sbring.low{--c:var(--bad)}
+.sbk .sbhead b{font-size:18px;line-height:1.5;display:block}.sbk .sbhead small{display:block;color:var(--mut);margin-top:2px}
+.sbk .sbchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.sbk .sbchips span{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
+.sbk .sbchips .ch-l{border-color:var(--bad);color:var(--bad)}.sbk .sbchips .ch-h{border-color:#f6a53c;color:#f6a53c}.sbk .sbchips .ch-ok{border-color:var(--ok);color:var(--ok)}
+.sbk .sbleg{font-size:12px;color:var(--mut);text-align:center}
+.sbk .sbi{border-radius:18px;border:1px solid var(--line);background:var(--card);padding:12px 14px;display:grid;gap:8px;border-inline-start:5px solid var(--bad);line-height:1.75;transition:box-shadow .3s}
+.sbk .sbi.h{border-inline-start-color:#f6a53c}.sbk .sbi.u{border-inline-start-style:dashed;border-inline-start-color:var(--mut)}.sbk .sbi.hl{box-shadow:0 0 0 3px rgba(44,196,242,.45)}
+.sbk .sbih{display:flex;gap:10px;align-items:center;justify-content:space-between}.sbk .sbih em{font-style:normal;font:700 12px Outfit,system-ui;color:var(--mut);letter-spacing:.06em;text-transform:uppercase}
+.sbk .sbih .ar{font:400 34px/1.5 "Amiri Quran","Noto Naskh Arabic",serif;color:var(--gold2)}
+.sbk .sbi .btn.sm{padding:3px 9px;font-size:13px}.sbk .sbi hr{border:0;border-top:1px dashed var(--line);width:100%;margin:2px 0}
+.sbk .sbok{padding:12px 14px;border-radius:18px;border:1px solid var(--ok);background:rgba(63,207,142,.1);line-height:1.7}
+.sbk .sbnote{margin:12px 2px 0;font-size:12px;color:var(--mut);line-height:1.7}
+.sbk .mlall{display:none}
+@media (max-width:420px){.sbk{padding:12px}.sbk .sbring{width:88px;height:88px}.sbk .sbring span{width:68px;height:68px;font-size:22px}.sbk .sbhead{gap:12px;padding:12px}}
+@media (prefers-reduced-motion:reduce){.sbk *{animation:none!important;transition:none!important}}`;
+  function mountSabak(root, LB) {
+    if (!root || !LB || root.querySelector(".sbk")) return;
+    if (!$("#sbk-css")) { const st = document.createElement("style"); st.id = "sbk-css"; st.textContent = SB_CSS; document.head.appendChild(st); }
+    const S = { tgt: null, busy: false, run: 0, sayEl: null, res: null, kind: "w", idx: 0 };
+    const bestOf = () => { try { return LS.get("qsai-sabak-best", {}) || {}; } catch (e) { return {}; } };
+    const keyOf = (kind, i) => kind === "w" ? "w" + i : "a" + QUICK[i][0] + ":" + QUICK[i][1];
+    const host = document.createElement("section"); host.className = "sbk"; host.id = "sabak"; root.appendChild(host);
+    const q = s => host.querySelector(s), qa = s => [...host.querySelectorAll(s)];
+    function paintChips() {
+      const bs = bestOf();
+      const chip = (kind, i, label, cls) => { const b = bs[keyOf(kind, i)]; return `<button class="sbc ${cls || ""}${S.kind === kind && S.idx === i ? " on" : ""}" data-k="${kind}" data-i="${i}">${label}${b >= 97 ? `<i>⭐</i>` : ""}</button>`; };
+      q(".sbpick").innerHTML = `<div class="sbrow"><small>${sx("words")}</small>${LAB_WORDS.map((w, i) => chip("w", i, esc(disp(w[0])))).join("")}</div>
+        <div class="sbrow"><small>${sx("ayahs")}</small>${QUICK.map((a, i) => chip("a", i, esc(a[2]), "q")).join("")}<a class="sbmore" href="#coach=a">${sx("more")}</a></div>`;
+      qa(".sbc").forEach(b => b.onclick = () => select(b.dataset.k, +b.dataset.i));
+    }
+    host.innerHTML = `<h3>🎙️ ${sx("title")}</h3><p class="sbsub">${sx("sub")}</p><div class="sbpick"></div>
+      <div class="sbt"><div class="lab">${sx("say")}</div><div class="sbtw" id="sbtw"></div><div class="sbacts"><button class="btn sm cy" id="sbq">🔊 ${sx("qari")}</button><button class="btn sm" id="sbw">🎬 ${sx("watch")}</button></div></div>
+      <div class="sbm"><button class="sbmic" id="sbmic" aria-label="mic">🎤</button><div class="sbbars" id="sbbars">${"<i></i>".repeat(18)}</div><div class="sbst" id="sbst">${sx("ready")}</div></div>
+      <div class="sbres" id="sbres"></div><p class="sbnote">ℹ️ ${sx("note")}</p>`;
+    paintChips();
+    const st = t => { const e = q("#sbst"); if (e) e.textContent = t; };
+    const bars = r => { const bs = qa("#sbbars i"); if (!bs.length) return; const lvl = Math.min(1, r * 9); bs.forEach((b, i) => { const k = 0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + performance.now() / 120)); b.style.height = Math.max(4, Math.round(lvl * k * 26)) + "px"; }); };
+    const barsOff = () => qa("#sbbars i").forEach(b => b.style.height = "4px");
+    function stopSayAudio() { try { S.sayEl && S.sayEl.pause(); } catch (e) {} S.sayEl = null; }
+    function playNames(names) { stopSayAudio(); const go = () => { const n = names.shift(); if (!n) return; try { S.sayEl = sayAudio(n); S.sayEl.onended = go; S.sayEl.onerror = go; S.sayEl.play().catch(go); } catch (e) {} }; go(); }
+    async function select(kind, i) {
+      S.run++; closeMic(); stopSayAudio(); stopAll(); LB.stop(); S.kind = kind; S.idx = i; S.busy = false; S.res = null; q("#sbres").innerHTML = ""; q("#sbmic").classList.remove("on", "th"); barsOff(); st(sx("ready")); paintChips();
+      if (kind === "w") {
+        const [txt, s, a, w] = LAB_WORDS[i]; let word = txt; try { word = (await ayahWords(s, a))[w - 1] || txt; } catch (e) {}
+        S.tgt = { kind: "word", words: [word], refUrl: QARI_WORD(s, a, w), clip: [{ s, a, w }], label: word, ref: { s, a, w }, text: txt };
+      } else {
+        const [s, a] = QUICK[i]; let words = []; try { words = await ayahWords(s, a); } catch (e) {}
+        S.tgt = { kind: "ayah", words, refUrl: QARI_AYAH(s, a), clip: [{ s, a }], label: words.join(" "), ref: { s, a } };
+      }
+      q("#sbtw").innerHTML = S.tgt.words.map((w, k) => `<span class="sbw" data-k="${k}">${esc(disp(w))}</span>`).join("");
+      q("#sbw").hidden = S.tgt.kind !== "word";
+    }
+    q("#sbq").onclick = e => { if (!S.tgt) return; LB.stop(); playQari(S.tgt.clip, e.currentTarget); };
+    q("#sbw").onclick = e => { const t = S.tgt; if (!t || t.kind !== "word") return; LB.live(t.words[0], t.ref, e.currentTarget); host.closest("section") && LB.el.scrollIntoView({ behavior: "smooth", block: "center" }); };
+    q("#sbmic").onclick = () => attempt();
+    async function attempt() {
+      const tgt = S.tgt, mic = q("#sbmic"); if (!tgt) return;
+      if (S.busy) { MIC.cancel && MIC.cancel("manual"); return; }
+      const m = ++S.run; S.busy = true; LB.stop(); stopAll(); stopSayAudio(); q("#sbres").innerHTML = ""; S.res = null; qa(".sbw").forEach(e => e.className = "sbw");
+      let rec; mic.classList.add("on"); st(sx("stopQ")); let raf = 0;
+      try { rec = await listen({ silenceMs: tgt.kind === "ayah" ? 1500 : 1100, maxMs: tgt.kind === "ayah" ? 60000 : 12000, waitMs: 9000, onLevel: bars }); }
+      catch (e) { S.busy = false; mic.classList.remove("on"); barsOff(); st(x("micNo")); return; }
+      mic.classList.remove("on"); barsOff(); if (m !== S.run) { S.busy = false; return; }
+      if (rec.why === "cancel") { S.busy = false; st(sx("ready")); return; }
+      mic.classList.add("th"); st(x("think"));
+      let r; try { r = await evaluate(rec, tgt); } catch (e) { S.busy = false; mic.classList.remove("th"); st(x("aiNo")); return; }
+      S.busy = false; mic.classList.remove("th"); if (m !== S.run) return; st(sx("ready"));
+      if (r.err) { st(x("nospeech")); return; }
+      render(r, tgt);
+    }
+    function render(r, tgt) {
+      S.res = r; const bad = r.words.filter(w => w.status !== "ok"), sure = bad.filter(w => w.status !== "unsure"), sc = r.unsure && !bad.length ? null : r.score;
+      const key = keyOf(S.kind, S.idx), bs = bestOf(); if (sc != null) { bs[key] = Math.max(bs[key] || 0, sc); try { LS.set("qsai-sabak-best", bs); } catch (e) {} paintChips(); }
+      qa(".sbw").forEach((e, i) => { const w = r.words[i]; e.className = "sbw" + (w ? " " + w.status : ""); });
+      const nL = r.words.filter(w => w.status === "letter").length, nH = r.words.filter(w => w.status === "harakat").length, nM = r.words.filter(w => w.status === "missed").length, nE = (r.extra || []).length, tot = sure.length + nE;
+      const ring = sc == null ? "" : `<div class="sbring ${sc >= 88 ? "" : sc >= 60 ? "mid" : "low"}" style="--p:${sc}"><span>${sc}%</span></div>`;
+      const verdict = sc == null ? x("unsure") : rateOf2(sc);
+      const sum = r.pass ? sx("n0") : tot === 1 ? sx("n1") : fill(sx("nM"), { n: tot });
+      const chips = [nL ? `<span class="ch-l">${sx("cLetter")}: ${nL}</span>` : "", nH ? `<span class="ch-h">${sx("cHarakat")}: ${nH}</span>` : "", nM ? `<span class="ch-l">${sx("cMissed")}: ${nM}</span>` : "", nE ? `<span class="ch-l">${sx("cExtra")}: ${nE}</span>` : "", r.pass ? `<span class="ch-ok">✓ ${sx("okTile")}</span>` : ""].join("");
+      const prev = bs[key] != null && sc != null ? `<small>${sx("best")}: ${bs[key]}%</small>` : "";
+      let h = `<div class="sbhead">${ring}<div><b>${verdict}</b><small>${sum}</small>${prev}<div class="sbchips">${chips}</div></div></div>`;
+      if (r.words.length > 1 || bad.length) h += `<div class="sbleg">${sx("legend")}</div>`;
+      if (r.pass) h += `<div class="sbok">🌟 ${x("okAll")} ${sx("perfect")}</div>`;
+      let n = 0;
+      bad.forEach(w => {
+        const idx = w.i != null ? w.i : r.words.indexOf(w), wt = esc(disp(w.text)), wi = tgt.kind === "word" ? tgt.ref.w : idx + 1;
+        if (w.status === "unsure") { h += `<div class="sbi u" data-w="${r.words.indexOf(w)}"><div class="sbih"><span class="ar">${wt}</span></div><div>🤔 ${x("unsure")}</div></div>`; return; }
+        n++;
+        const blocks = w.status === "missed" ? [`<div>😮 ${P(MSG.missed)}${mtBtn("missed", "")}</div>`] : (w.issues || []).map(iss => explain(w, iss).map(l => `<div>${safeL(l)}</div>`).join("")).filter(Boolean);
+        const cs = w.status === "missed" ? [] : [...new Set((w.issues || []).map(i => i.c).filter(Boolean))].slice(0, 4);
+        const tl = w.status === "harakat" ? sx("hT") : w.status === "missed" ? sx("mT") : sx("lT");
+        h += `<div class="sbi ${w.status === "harakat" ? "h" : ""}" data-w="${r.words.indexOf(w)}"><div class="sbih"><div><em>${fill(sx("mk"), { n })} · ${tl}</em></div><span class="ar">${wt}</span></div>${blocks.join("<hr>")}<div>👉 ${P(MSG.fix)}</div><div class="sbacts" style="justify-content:flex-start">${cs.map(c => `<button class="btn sm" data-3d="${esc(c)}">🎬 ${sx("see3d")} «${esc(c)}»</button>`).join("")}<button class="btn sm cy" data-q="${wi}">🔊 ${sx("qari")}</button></div></div>`;
+      });
+      if (r.extra && r.extra.length) h += `<div class="sbi h"><div>➕ ${x("extra")}<span class="ar" style="font-size:26px"> ${esc(r.extra.map(e => e.letters).join(" · "))}</span></div></div>`;
+      if (r.unsure && !bad.length) h += `<div class="sbi u"><div>🤔 ${x("unsure")}</div></div>`;
+      if (r.ratio && r.ratio < 0.5 && tgt.kind === "ayah" && !r.pass) h += `<div class="sbi h"><div>⏩ ${x("fast")}</div></div>`;
+      h += `<div class="sbacts"><button class="btn pri" id="sbre">🔁 ${sx("again")}</button>${r.pass ? `<button class="btn cy" id="sbnx">➡ ${sx("nextW")}</button>` : ""}</div>`;
+      const box = q("#sbres"); box.innerHTML = h;
+      qa("#sbres [data-3d]").forEach(b => b.onclick = () => { LB.say(b.dataset["3d"]); LB.el.scrollIntoView({ behavior: "smooth", block: "center" }); });
+      qa("#sbres [data-q]").forEach(b => b.onclick = () => { LB.stop(); playQari([{ s: tgt.ref.s, a: tgt.ref.a, w: +b.dataset.q }], b); });
+      q("#sbre").onclick = () => { q("#sbres").innerHTML = ""; qa(".sbw").forEach(e => e.className = "sbw"); attempt(); };
+      const nx = q("#sbnx"); if (nx) nx.onclick = () => { const L2 = S.kind === "w" ? LAB_WORDS.length : QUICK.length; select(S.kind, (S.idx + 1) % L2); q("#sbtw").scrollIntoView({ behavior: "smooth", block: "center" }); };
+      qa(".sbw").forEach((e, i) => e.onclick = () => { const c = q(`.sbi[data-w="${i}"]`); if (!c) return; c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.add("hl"); e.classList.add("hl"); setTimeout(() => { c.classList.remove("hl"); e.classList.remove("hl"); }, 1500); });
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (!r.pass && !r.unsure && LS.get("qsai-coach-tts", true)) { const nm = issueNames(r); nm.length && setTimeout(() => S.run && playNames(nm.slice()), 700); }
+    }
+    /* voice buttons inside the explanation (letter tip, where it is made, ...) */
+    host.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-lt],[data-mt],[data-zs]"); if (!b) return; stopSayAudio(); stopAll(); const lt = () => { try { S.sayEl = sayAudio("lt_" + b.dataset.lt.codePointAt(0).toString(16)); S.sayEl.play().catch(() => {}); } catch (er) {} };
+      if (b.dataset.zs) { try { S.sayEl = sayAudio("z_" + b.dataset.zs); S.sayEl.play().catch(() => {}); } catch (er) {} return; }
+      if (b.dataset.mt) { try { S.sayEl = sayAudio("m_" + b.dataset.mt); if (b.dataset.lt) S.sayEl.onended = lt; S.sayEl.play().catch(() => {}); } catch (er) {} } else lt(); });
+    const leave = () => { S.run++; closeMic(); stopSayAudio(); removeEventListener("hashchange", leave); };
+    addEventListener("hashchange", leave);
+    select("w", 0);
+  }
+
   /* ================= 3D dock: the Makharij 3D head, one tap away in EVERY lesson and class ================= */
   const DK = { el: null, fab: null, lb: null, lang: null, run: 0 };
   const DKX = { fab: L("3D Mouth", "3D مخارج", "3D मख़ारिज"), t: L("3D Makharij – where each letter comes from", "3D مخارج – ہر حرف کہاں سے نکلتا ہے", "3D मख़ारिज – हर हर्फ़ कहाँ से निकलता है"), hint: L("Touch a letter, a mouth part below, or a name on the head.", "کوئی حرف، نیچے منہ کا حصہ، یا سر پر لکھا نام چھوئیں۔", "कोई हर्फ़, नीचे मुँह का हिस्सा, या सिर पर लिखा नाम छूइए।") };
@@ -558,6 +719,7 @@
     if (r.unsure && !bad.length) h += `<div class="iss h">🤔 ${x("unsure")}</div>`;
     return `<div class="cch"><div class="rs">${h}</div></div>`;
   }
+  window.Sabak = { mount: mountSabak };
   window.CoachCheck = { listen, evaluate, toWav, stopListen: () => { MIC.cancel && MIC.cancel("manual"); }, closeMic, resultHTML, issueNames, sayAudio };
   window.viewCoach = viewCoach; window.CoachState = CS;
 })();
