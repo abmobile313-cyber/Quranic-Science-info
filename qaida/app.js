@@ -296,7 +296,7 @@ async function playItem(id, times) {
   playing = id; const ok = await playUrls(id, h); if (ok) markHeard(id); return ok;
 }
 function stopAudio() { playing = null; cancelAnimationFrame(raf); try { A.pause(); } catch (e) { } C() && C().stopSpeak(); }
-function stopAll() { seq = null; stopAudio(); C() && C().stopListen(); highlight(null); $('#bPlay') && $('#bPlay').classList.remove('on'); hideCoach(); modeBar(null); }
+function stopAll() { seq = null; stopAudio(); C() && C().stopListen(); try { window.QaidaASR && QaidaASR.release(); } catch (e) { } highlight(null); $('#bPlay') && $('#bPlay').classList.remove('on'); hideCoach(); modeBar(null); }
 async function playAll(fromId) {
   if (seq) { stopAll(); return; }
   const tok = seq = {}; $('#bPlay').classList.add('on');
@@ -367,7 +367,12 @@ async function runMode(ids, teacher) {
     while (seq === tok) {
       if (teacher) { coach('ear', T('listenNow'), ''); highlight(id); await playItem(id, 1); if (seq !== tok) break; await wait(200); }
       const r = await checkOne(id); if (!r || seq !== tok) break;
-      if (r.ok) { if (!fails) R.first++; await feedback(true, id, r); break; }
+      if (r.ok) {
+        if (!fails) R.first++;
+        /* read ahead in the same breath? those boxes are accepted too, no need to read them again */
+        if (r.engine === 'qari-ai' && window.QaidaASR && QaidaASR.head) { let rest = QaidaASR.head((itemAr(id) || {}).ar || '', r.heard).rest;
+          while (rest && rest.length >= 1 && i + 1 < ids.length) { const nid = ids[i + 1], h = QaidaASR.head((itemAr(nid) || {}).ar || '', rest); if (h.s < .55) break; i++; R.first++; markGood(nid); progress(i, ids.length); rest = h.rest; } }
+        await feedback(true, id, r); break; }
       /* nothing heard: not the child's mistake — ask once more, then carry on */
       if (r.empty) { if (++quiet >= 2) { markHeard(id); break; } coach('mic', T('louder'), ''); await wait(1200); continue; }
       fails++; if (fails === 1) R.mistakes.push(id);

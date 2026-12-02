@@ -27,10 +27,18 @@ function download(onp) {
     try { QaidaModel.downloadModel(MODEL.url, MODEL.name, MODEL.size); } catch (e) { progCb = null; rej(e); }
   });
 }
+let W = null, wid = 0; const wq = {};
+function wcall(msg, tr) { return new Promise((res, rej) => { const id = ++wid; wq[id] = { res, rej }; msg.id = id; W.postMessage(msg, tr || []); }); }
 async function load() {
   if (sess) return sess;
   if (loading) return loading;
   loading = (async () => {
+    /* preferred: the model runs in a worker (qworker.js), so listening and the screen never pause */
+    try {
+      W = new Worker(new URL('./qworker.js', import.meta.url), { type: 'module' });
+      W.onmessage = e => { const m = e.data, q = wq[m.id]; if (!q) return; delete wq[m.id]; m.err ? q.rej(new Error(m.err)) : q.res(m); };
+      await wcall({ t: 'load', name: MODEL.name }); sess = 'worker'; return sess;
+    } catch (e) { console.warn('qrec worker', e); try { W && W.terminate(); } catch (x) { } W = null; }
     VOC = VOC || Object.fromEntries(Object.entries(await (await fetch(BASE + 'vocab.json')).json()).map(([k, v]) => [v, k]));
     const buf = await (await fetch('/models/' + MODEL.name)).arrayBuffer();
     sess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
@@ -40,28 +48,31 @@ async function load() {
 }
 
 /* ---------------- microphone with a simple voice detector ---------------- */
-let stream = null, ac = null, src = null, node = null, stopFlag = false;
+let stream = null, ac = null, src = null, node = null, stopFlag = false, cap = null;
+/* the microphone stays open for the whole lesson (no start-up gap between words, so the first sound of a word is
+   never cut off); it is released when the lesson stops */
+async function ensureCap() {
+  if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  if (!ac || ac.state === 'closed') { ac = new (window.AudioContext || window.webkitAudioContext)(); cap = null; }
+  if (ac.state === 'suspended') await ac.resume();
+  if (cap) return cap;
+  src = ac.createMediaStreamSource(stream); node = ac.createScriptProcessor(2048, 1, 1);
+  cap = { ring: [], sr: ac.sampleRate, fn: null };
+  node.onaudioprocess = e => { const c = new Float32Array(e.inputBuffer.getChannelData(0)), now = performance.now(); cap.ring.push([c, now]); if (cap.ring.length > 24) cap.ring.shift(); if (cap.fn) cap.fn(c, now); };
+  src.connect(node); node.connect(ac.destination);
+  return cap;
+}
 async function record(opt) {
   opt = opt || {};
   const maxMs = opt.max || 5000, waitMs = opt.wait || 4500, tailMs = opt.tail || 650;
-  if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-  if (!ac || ac.state === 'closed') ac = new (window.AudioContext || window.webkitAudioContext)();
-  if (ac.state === 'suspended') await ac.resume();
-  const sr = ac.sampleRate, chunks = [];
+  const K = await ensureCap(), sr = K.sr, chunks = [];
   let floor = 0.004, speaking = false, started = 0, lastVoice = 0, t0 = performance.now(), pre = [];
   stopFlag = false;
+  const lvOf = c => { let s = 0; for (let i = 0; i < c.length; i++) s += c[i] * c[i]; return Math.sqrt(s / c.length); };
   return await new Promise(resolve => {
-    src = ac.createMediaStreamSource(stream);
-    node = ac.createScriptProcessor(2048, 1, 1);
-    const end = (empty) => {
-      try { node.disconnect(); src.disconnect(); } catch (e) { }
-      node.onaudioprocess = null;
-      resolve(empty ? null : { data: concat(chunks), sr });
-    };
-    node.onaudioprocess = e => {
-      const x = e.inputBuffer.getChannelData(0), c = new Float32Array(x);
-      let s = 0; for (let i = 0; i < c.length; i++) s += c[i] * c[i];
-      const rms = Math.sqrt(s / c.length), now = performance.now();
+    const end = (empty) => { K.fn = null; resolve(empty ? null : { data: concat(chunks), sr }); };
+    const step = (c, now) => {
+      const rms = lvOf(c);
       if (!speaking) floor = floor * .95 + Math.min(rms, .05) * .05;
       const voiced = rms > Math.max(.012, floor * 3);
       if (opt.onLevel) opt.onLevel(Math.min(1, rms * 12));
@@ -75,7 +86,7 @@ async function record(opt) {
         if (now - lastVoice > tailMs || now - started > maxMs || stopFlag) return end(false);
       }
     };
-    src.connect(node); node.connect(ac.destination);
+    K.fn = step;
   });
 }
 function concat(l) { let n = 0; l.forEach(a => n += a.length); const o = new Float32Array(n); let k = 0; l.forEach(a => { o.set(a, k); k += a.length; }); return o; }
@@ -90,6 +101,7 @@ async function to16k(rec) {
 /* ---------------- model run: audio -> phonetic text ---------------- */
 async function hear(y) {
   await load();
+  if (sess === 'worker') { const c = new Float32Array(y); const m = await wcall({ t: 'run', y: c, name: MODEL.name }, [c.buffer]); return m.text || ''; }
   let m = 0; for (let i = 0; i < y.length; i++) m += y[i]; m /= y.length;
   let v = 0; for (let i = 0; i < y.length; i++) v += (y[i] - m) ** 2; const sd = Math.sqrt(v / y.length) + 1e-7;
   const x = new Float32Array(y.length); for (let i = 0; i < y.length; i++) x[i] = (y[i] - m) / sd;
@@ -170,6 +182,12 @@ function score(ar, heard) {
   return Math.max(0, 1 - dist(e, h) / e.length);
 }
 
+/* a quick child may read two or three boxes in one breath: score the best-matching START of what was heard and return the rest */
+function head(ar, heard) {
+  const e = units(expected(ar)), h = units(heard || ''); if (!e.length || !h.length) return { s: 0, rest: '' };
+  let best = 1e9, bl = 0; for (let L = 1; L <= Math.min(h.length, e.length + 3); L++) { const d = dist(e, h.slice(0, L)); if (d < best - 1e-9) { best = d; bl = L; } }
+  return { s: Math.max(0, 1 - best / e.length), rest: h.slice(bl).join('') };
+}
 /* ---------------- what the app calls ---------------- */
 async function listen(ar, opt) {
   opt = opt || {};
@@ -179,10 +197,10 @@ async function listen(ar, opt) {
   if (y.length < 16000 * .18) return { ok: false, score: 0, heard: '', empty: true, list: [] };
   const heard = await hear(y);
   if (!heard) return { ok: false, score: 0, heard: '', empty: true, list: [] };
-  const s = score(ar, heard), need = opt.need || .5;
+  const s = Math.max(score(ar, heard), head(ar, heard).s), need = opt.need || .5;
   return { ok: s >= need, score: s, heard, empty: false, list: [heard], engine: 'qari-ai' };
 }
 function stop() { stopFlag = true; }
-function release() { try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) { } stream = null; }
-window.QaidaASR = { state, download, load, listen, stop, release, score, expected, tl, hear, size: MODEL.size };
+function release() { try { node && (node.onaudioprocess = null); node && node.disconnect(); src && src.disconnect(); } catch (e) { } node = src = null; cap = null; try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) { } stream = null; }
+window.QaidaASR = { state, download, load, listen, stop, release, score, head, expected, tl, hear, size: MODEL.size };
 window.dispatchEvent(new Event('qaida-asr'));
