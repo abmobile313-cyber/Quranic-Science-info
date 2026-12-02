@@ -1,10 +1,10 @@
 {
-  "code": 40,
-  "name": "1.0.40",
+  "code": 41,
+  "name": "1.0.41",
   "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/latest/download/Fahm.apk",
   "notes": {
-    "ru": "Theek kiya: seekhne ke auzaar (Hifz planner, Root map, Quiz, Guide) mein Back dabane par ab sheet sach mein band hoti hai — pehle band hone ke baad bhi screen par rehti thi aur app atki hui lagti thi. Naya: 'Lafz ki tafseel' mein kitab jaisa Science aur Anatomy card — oopar diagram aur science/anatomy ke haqaaiq, neeche ayat kya kehti hai. Baadal, paudhe (chlorophyll), khaal, sunne ki hiss, doodh, shehad ki makkhi, janin ke marahil, ungli ke nishan wagaira.",
-    "ur": "درست کیا: سیکھنے کے اوزار (حفظ پلانر، روٹ میپ، کوئز، گائیڈ) میں بیک دبانے پر اب شیٹ واقعی بند ہوتی ہے — پہلے بند ہونے کے بعد بھی اسکرین پر رہتی تھی اور ایپ اٹکی ہوئی لگتی تھی۔ نیا: 'لفظ کی تفصیل' میں کتاب جیسا سائنس اور اناٹومی کارڈ — اوپر ڈایاگرام اور سائنس/اناٹومی کے حقائق، نیچے آیت کیا کہتی ہے۔ بادل، پودے (کلوروفل)، کھال، سماعت، دودھ، شہد کی مکھی، جنین کے مراحل، انگلی کے نشان وغیرہ۔",
-    "en": "Fixed: Back in the learning tools (Hifz planner, Root map, Quiz, Guide) now really closes the sheet — before, it stayed on screen after closing and the app looked frozen. New: a book-style Science & anatomy card in word detail — diagram and science/anatomy facts on top, what the ayah says below. Clouds, plants (chlorophyll), skin, hearing, milk, bees, embryo stages, fingerprints and more."
+    "ru": "Theek kiya: seekhne ke auzaar (Hifz planner, Root map, Quiz, Guide) mein Back dabane par ab sheet sach mein band hoti hai — pehle band hone ke baad bhi screen par rehti thi aur app atki hui lagti thi. Naya: 'Lafz ki tafseel' mein kitab jaisa Science aur Anatomy card — oopar diagram aur science/anatomy ke haqaaiq, neeche ayat kya kehti hai. Baadal, paudhe (chlorophyll), khaal, sunne ki hiss, doodh, shehad ki makkhi, janin ke marahil, ungli ke nishan wagaira. Aur: tilawat sunte waqt ayat ke beech lamba pause khatam — agli ayat aur tarjuma pehle se download hote rehte hain, gap bohat chhota.",
+    "ur": "درست کیا: سیکھنے کے اوزار (حفظ پلانر، روٹ میپ، کوئز، گائیڈ) میں بیک دبانے پر اب شیٹ واقعی بند ہوتی ہے — پہلے بند ہونے کے بعد بھی اسکرین پر رہتی تھی اور ایپ اٹکی ہوئی لگتی تھی۔ نیا: 'لفظ کی تفصیل' میں کتاب جیسا سائنس اور اناٹومی کارڈ — اوپر ڈایاگرام اور سائنس/اناٹومی کے حقائق، نیچے آیت کیا کہتی ہے۔ بادل، پودے (کلوروفل)، کھال، سماعت، دودھ، شہد کی مکھی، جنین کے مراحل، انگلی کے نشان وغیرہ۔ اور: تلاوت سنتے وقت آیات کے بیچ لمبا وقفہ ختم — اگلی آیت اور ترجمہ پہلے سے ڈاؤن لوڈ ہوتے رہتے ہیں، فاصلہ بہت چھوٹا۔",
+    "en": "Fixed: Back in the learning tools (Hifz planner, Root map, Quiz, Guide) now really closes the sheet — before, it stayed on screen after closing and the app looked frozen. New: a book-style Science & anatomy card in word detail — diagram and science/anatomy facts on top, what the ayah says below. Clouds, plants (chlorophyll), skin, hearing, milk, bees, embryo stages, fingerprints and more. Also: the long pause between ayat while listening is gone — the next ayah and the translation voice are fetched ahead, so the gap is tiny."
   }
 }
