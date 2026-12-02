@@ -710,3 +710,18 @@ body.light #xt .xt-h{background:linear-gradient(180deg,#7a1a2c,#5a1424)}body.lig
 #xt .xt-x svg,#rfs .fs-x svg{position:relative;z-index:2;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #sr .srx.ib{width:44px!important;height:44px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;position:relative;display:grid;place-items:center;color:var(--gold,#dcab40);flex:none}
 #sr .srx.ib svg{position:relative;z-index:2;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+
+/* Build 36: a hidden overlay must really disappear (#xt tool sheets stayed on screen after Back) */
+[hidden]{display:none!important}
+/* Build 36: book-style science card (diagram, science + anatomy facts, then what the ayah says) */
+.sh-mz .mz-sci{margin:8px 0 6px;padding:9px 11px;border-radius:12px;background:rgba(10,40,60,.45);border:1px solid rgba(127,215,238,.28)}
+.sh-mz .mz-sci h5,.sh-mz .mz-qh{margin:0 0 6px;font-size:.84em;color:#7fd7ee;letter-spacing:0}
+.sh-mz .mz-qh{margin:10px 2px 4px;color:#f1d27a}
+.sh-mz .mz-sci ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.sh-mz .mz-sci li{font-size:.9em;line-height:1.7;color:#e9f4f7;padding-inline-start:10px;border-inline-start:3px solid #3fb6d4}
+.sh-mz .mz-sci li.t-a{border-color:#e0707a}.sh-mz .mz-sci li.t-n{border-color:#e6c25a}
+.sh-mz .mz-sci li b{display:inline-block;margin-inline-end:6px;font-size:.78em;padding:0 7px;border-radius:10px;background:rgba(255,255,255,.1);color:#bfeaf5}
+.sh-mz .mz-sci.u li{font-size:1em;line-height:2}
+body.light .sh-mz .mz-sci{background:rgba(255,255,255,.6);border-color:rgba(20,120,150,.35)}
+body.light .sh-mz .mz-sci li{color:#10333d}body.light .sh-mz .mz-sci li b{background:rgba(20,120,150,.12);color:#0b6f87}
+body.light .sh-mz .mz-sci h5{color:#0b6f87}body.light .sh-mz .mz-qh{color:#8a5a0c}

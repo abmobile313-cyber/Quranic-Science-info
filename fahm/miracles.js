@@ -34,11 +34,22 @@
     en: { h: 'Science pointer', n: 'The commentators\' meaning comes first; the link to science is a contemporary interpretation, not a settled claim. Please confirm with a scholar.', k: { orbit: 'Orbit', split: 'Split', expand: 'Expansion', smoke: 'Smoke', peg: 'Pegs', iron: 'Iron', stages: 'Stages', barrier: 'Barrier', pair: 'Pairs', finger: 'Fingertip', rain: 'Rain', stars: 'Stars', wrap: 'Wrapping', wind: 'Wind', spread: 'Spreading', breath: 'Breath', dark: 'Darkness', roof: 'Roof', lamp: 'Light', water: 'Water' } }
   };
   function find(s, a, ar, root) { return IDX[s + ':' + a + '|' + nz(root || '')] || IDX[s + ':' + a + '|' + nz(ar)] || null; }
+  /* Build 36: the "book style" card — science diagram + science/anatomy facts on top, what the ayah says below.
+     scidetail.js adds facts (d) to the cards above and brings new cards (clouds, plants, skin, hearing, milk, bees). */
+  const SX = { ur: { sc: 'سائنس اور اناٹومی', qr: 'آیت کیا کہتی ہے', tg: { s: 'سائنس', a: 'اناٹومی', n: 'عدد' } }, ru: { sc: 'Science aur anatomy', qr: 'Ayat kya kehti hai', tg: { s: 'Science', a: 'Anatomy', n: 'Adad' } }, en: { sc: 'Science & anatomy', qr: 'What the ayah says', tg: { s: 'Science', a: 'Anatomy', n: 'Numbers' } } };
+  function ext(x) {
+    Object.keys(x.E || {}).forEach(k => { const p = k.split('|'), id = p[0] + '|' + nz(p[1]); if (IDX[id]) { Object.assign(IDX[id], x.E[k]); } else IDX[id] = x.E[k]; });
+    Object.keys(x.V || {}).forEach(k => { V[k] = x.V[k]; });
+    Object.keys(x.K || {}).forEach(l => { if (TL[l]) Object.assign(TL[l].k, x.K[l]); });
+  }
   window.FahmMiracle = {
     has(s, a, ar, root) { return !!find(s, a, ar, root); },
+    ext,
     html(s, a, ar, ui, esc, root) {
-      const e = find(s, a, ar, root); if (!e) return ''; const T = TL[ui] || TL.en, body = e[ui] || e.en, rtl = ui === 'ur';
-      return `<div class="sh-mz k-${e.k}" data-noxl="1"><div class="sh-mzh"><i class="mz-star"></i><b>${esc(T.h)}</b><span class="mz-t">${esc(T.k[e.k] || '')}</span></div>${(V[e.k] || V.orbit)()}<div class="sh-mzb ${rtl ? 'u urf' : ''}" ${rtl ? 'dir="rtl"' : ''}>${esc(body)}</div><div class="sh-mzn">${esc(T.n)}</div></div>`;
+      const e = find(s, a, ar, root); if (!e) return ''; const T = TL[ui] || TL.en, X = SX[ui] || SX.en, body = e[ui] || e.en, rtl = ui === 'ur';
+      const dd = e.d && (e.d[ui] || e.d.en);
+      const det = dd ? `<div class="mz-sci ${rtl ? 'u urf' : ''}" ${rtl ? 'dir="rtl"' : ''}><h5>🔬 ${esc(X.sc)}</h5><ul>${dd.map(r => `<li class="t-${r[0]}"><b>${esc(X.tg[r[0]] || '')}</b> ${esc(r[1])}</li>`).join('')}</ul></div><h5 class="mz-qh ${rtl ? 'u' : ''}" ${rtl ? 'dir="rtl"' : ''}>📖 ${esc(X.qr)}</h5>` : '';
+      return `<div class="sh-mz k-${e.k}" data-noxl="1"><div class="sh-mzh"><i class="mz-star"></i><b>${esc(T.h)}</b><span class="mz-t">${esc(T.k[e.k] || '')}</span></div>${(V[e.k] || V.orbit)()}${det}<div class="sh-mzb ${rtl ? 'u urf' : ''}" ${rtl ? 'dir="rtl"' : ''}>${esc(body)}</div><div class="sh-mzn">${esc(T.n)}</div></div>`;
     }
   };
 })();
