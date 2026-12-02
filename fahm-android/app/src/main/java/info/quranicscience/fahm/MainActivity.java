@@ -171,8 +171,27 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(code, p, g);
         if (code == 78) { if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED && pendingNote != null) postUpdate(pendingNote[0], pendingNote[1], pendingNote[2]); pendingNote = null; return; }
         if (code == 77) js(g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED ? "permok" : "permno", "");
+        if (code == 7701 && pendingMic != null) {
+            if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) pendingMic.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE}); else pendingMic.deny();
+            pendingMic = null;
+        }
     }
     @Override protected void onDestroy() { try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Exception ignored) { } try { stopService(new Intent(this, PlayService.class)); } catch (Exception ignored) { } if (sr != null) { try { sr.destroy(); } catch (Exception ignored) { } } super.onDestroy(); }
+
+    /* ---- offline AI Ustad model (downloaded once, served at /models/) ---- */
+    private void modelEvent(final String name, final double pct, final String st) {
+        final String call = "window.__fahmModel&&window.__fahmModel(" + org.json.JSONObject.quote(name) + "," + pct + "," + org.json.JSONObject.quote(st) + ")";
+        runOnUiThread(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(call, null); } });
+    }
+    class ModelBridge {
+        @android.webkit.JavascriptInterface public String modelState(String name, long size) { return ModelStore.state(MainActivity.this, name, size); }
+        @android.webkit.JavascriptInterface public void downloadModel(String url, String name, long size) {
+            ModelStore.download(MainActivity.this, url, name, size, new ModelStore.Listener() { @Override public void on(String n, double p, String st) { modelEvent(n, p, st); } });
+        }
+        @android.webkit.JavascriptInterface public boolean isPlay() { return BuildConfig.PLAY; }
+    }
+    /* microphone for the page (AI Ustad listens through getUserMedia) */
+    private android.webkit.PermissionRequest pendingMic = null;
 
     /** Serves files from assets with correct MIME types (woff2, json, webmanifest ...). */
     private class Handler implements WebViewAssetLoader.PathHandler {
@@ -193,11 +212,16 @@ public class MainActivity extends Activity {
                     case "png": mime = "image/png"; break;
                     case "mp4": mime = "video/mp4"; break;
                     case "svg": mime = "image/svg+xml"; break;
+                    case "mjs": mime = "application/javascript"; break;
+                    case "wasm": mime = "application/wasm"; break;
+                    case "webp": mime = "image/webp"; break;
+                    case "mp3": mime = "audio/mpeg"; break;
                     default: mime = "application/octet-stream";
                 }
                 WebResourceResponse r = new WebResourceResponse(mime, "UTF-8", in);
                 Map<String, String> h = new HashMap<>();
                 h.put("Access-Control-Allow-Origin", "*");
+                h.put("Cross-Origin-Resource-Policy", "cross-origin");
                 r.setResponseHeaders(h);
                 return r;
             } catch (IOException e) {
@@ -212,10 +236,11 @@ public class MainActivity extends Activity {
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .setDomain(HOST)
                 .addPathHandler("/assets/", new Handler())
+                .addPathHandler("/models/", ModelStore.handler(this))
                 .build();
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B0F1A);
-        setContentView(web, new ViewGroup.LayoutParams(-1, -1));
+        EdgeToEdge.wrap(this, web, 0xFF0B0F1A);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -223,7 +248,20 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.addJavascriptInterface(new Bridge(), "FahmAndroid");
-        web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new ModelBridge(), "FahmModel");
+        if (BuildConfig.PLAY) s.setUserAgentString(s.getUserAgentString() + " QSPlay/1");
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(final android.webkit.PermissionRequest req) {
+                runOnUiThread(new Runnable() { @Override public void run() {
+                    boolean mic = false; for (String r : req.getResources()) if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) mic = true;
+                    if (!mic) { req.deny(); return; }
+                    if (android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        pendingMic = req; requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7701); return;
+                    }
+                    req.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } });
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Nullable @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -237,7 +275,6 @@ public class MainActivity extends Activity {
             }
         });
         if (b != null) web.restoreState(b); else web.loadUrl(START);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }

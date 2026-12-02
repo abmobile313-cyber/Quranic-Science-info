@@ -73,9 +73,12 @@ window.__qaidaSpeech = (type, text) => {
 };
 function finish(list) { clearTimeout(timer); const c = cb; cb = null; partial = ''; if (!c) return; c.res({ list: list || [], ...score(c.ar, list || []) }); }
 function fail(why) { clearTimeout(timer); const c = cb; cb = null; if (c) c.res({ list: [], ok: false, score: 0, err: why || 'err' }); }
-function available() { if (native()) { try { return QaidaAndroid.speechAvailable(); } catch (e) { return true; } } return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+function available() { if (ai()) return true; if (native()) { try { return QaidaAndroid.speechAvailable(); } catch (e) { return true; } } return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+const ai = () => window.QaidaASR && QaidaASR.state() === 'ready';
 function listen(ar, opt) {
   opt = opt || {};
+  /* the on-phone Quran model (no internet, voice stays on the phone) when it is downloaded */
+  if (ai()) return QaidaASR.listen(ar, { onBegin: opt.onBegin, onLevel: opt.onLevel }).then(r => r).catch(() => ({ list: [], ok: false, score: 0, err: 'ai' }));
   return new Promise(res => {
     stopListen(); cb = { ar, res, onPartial: opt.onPartial }; partial = '';
     timer = setTimeout(() => { if (native()) { try { QaidaAndroid.stopListen(); } catch (e) { } } else if (webRec) try { webRec.stop(); } catch (e) { } setTimeout(() => finish(partial ? partial.split('|') : []), 400); }, opt.max || 7000);
@@ -87,7 +90,7 @@ function listen(ar, opt) {
     try { webRec.start(); } catch (e) { fail('start'); }
   });
 }
-function stopListen() { clearTimeout(timer); if (cb) { const c = cb; cb = null; c.res({ list: [], ok: false, score: 0, err: 'stopped' }); } try { native() ? QaidaAndroid.stopListen() : webRec && webRec.abort(); } catch (e) { } }
+function stopListen() { try { window.QaidaASR && QaidaASR.stop(); } catch (e) { } clearTimeout(timer); if (cb) { const c = cb; cb = null; c.res({ list: [], ok: false, score: 0, err: 'stopped' }); } try { native() ? QaidaAndroid.stopListen() : webRec && webRec.abort(); } catch (e) { } }
 
 /* ---------- sounds (made in the phone, no files) ---------- */
 let AC = null;

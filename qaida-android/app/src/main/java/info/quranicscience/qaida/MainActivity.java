@@ -211,6 +211,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void modelEvent(final String name, final double pct, final String st) {
+        final String call = "window.__qaidaModel&&window.__qaidaModel(" + JSONObject.quote(name) + "," + pct + "," + JSONObject.quote(st) + ")";
+        ui.post(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(call, null); } });
+    }
+    class ModelBridge {
+        @JavascriptInterface public String modelState(String name, long size) { return ModelStore.state(MainActivity.this, name, size); }
+        @JavascriptInterface public void downloadModel(String url, String name, long size) {
+            ModelStore.download(MainActivity.this, url, name, size, new ModelStore.Listener() { @Override public void on(String n, double p, String st) { modelEvent(n, p, st); } });
+        }
+        @JavascriptInterface public boolean isPlay() { return BuildConfig.PLAY; }
+    }
+
     /** Serves files from assets with correct MIME types. */
     private class Handler implements WebViewAssetLoader.PathHandler {
         @Nullable @Override
@@ -231,11 +243,15 @@ public class MainActivity extends Activity {
                     case "webp": mime = "image/webp"; break;
                     case "mp3": mime = "audio/mpeg"; break;
                     case "svg": mime = "image/svg+xml"; break;
+                    case "mjs": mime = "application/javascript"; break;
+                    case "wasm": mime = "application/wasm"; break;
                     default: mime = "application/octet-stream";
                 }
                 WebResourceResponse r = new WebResourceResponse(mime, "UTF-8", in);
                 Map<String, String> h = new HashMap<>();
                 h.put("Access-Control-Allow-Origin", "*");
+                h.put("Cross-Origin-Resource-Policy", "cross-origin");
+                if ("html".equals(ext)) { h.put("Cross-Origin-Opener-Policy", "same-origin"); h.put("Cross-Origin-Embedder-Policy", "credentialless"); }
                 r.setResponseHeaders(h);
                 return r;
             } catch (IOException e) {
@@ -247,10 +263,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder().setDomain(HOST).addPathHandler("/assets/", new Handler()).build();
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder().setDomain(HOST).addPathHandler("/assets/", new Handler()).addPathHandler("/models/", ModelStore.handler(this)).build();
         web = new WebView(this);
         web.setBackgroundColor(0xFF12060C);
-        setContentView(web, new ViewGroup.LayoutParams(-1, -1));
+        EdgeToEdge.wrap(this, web, 0xFF12060C);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -259,6 +275,8 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.addJavascriptInterface(new Bridge(), "QaidaAndroid");
+        web.addJavascriptInterface(new ModelBridge(), "QaidaModel");
+        if (BuildConfig.PLAY) s.setUserAgentString(s.getUserAgentString() + " QSPlay/1");
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(final PermissionRequest req) {
                 ui.post(new Runnable() { @Override public void run() {
@@ -282,7 +300,6 @@ public class MainActivity extends Activity {
             }
         });
         if (b != null) web.restoreState(b); else web.loadUrl(START);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }

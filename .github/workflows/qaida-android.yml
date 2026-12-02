@@ -17,7 +17,7 @@ jobs:
       - name: Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.9' }
+        with: { gradle-version: '8.13' }
       - name: Bundle the web app inside the APK
         run: |
           rm -rf qaida-android/app/src/main/assets
@@ -29,6 +29,13 @@ jobs:
           QAIDA_VERSION_CODE: ${{ github.run_number }}
           QAIDA_VERSION_NAME: 1.0.${{ github.run_number }}
         run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Build Play Store bundle (unsigned; signed privately before upload)
+        working-directory: qaida-android
+        env:
+          QAIDA_VERSION_CODE: ${{ github.run_number }}
+          QAIDA_VERSION_NAME: 1.0.${{ github.run_number }}
+          PLAY_BUILD: '1'
+        run: gradle bundleRelease --no-daemon --stacktrace && cp app/build/outputs/bundle/release/app-release.aab ../NooraniQaida-play-unsigned.aab
       - uses: actions/upload-artifact@v4
         with: { name: Qaida-apk, path: qaida-android/app/build/outputs/apk/release/app-release.apk }
       - name: Publish APK to download/
@@ -53,4 +60,4 @@ jobs:
             gh release create qaida-stats install.txt open.txt -R $R --title "Noorani Qaida - counters (do not delete)" --notes "The app fetches install.txt once per install and open.txt once per day." --latest=false
           fi
           NOTE=$(jq -r '.ru // "Naya version"' qaida/whatsnew.json 2>/dev/null || echo "Naya version")
-          gh release create qaida-$N download/NooraniQaida.apk -R $R --title "Noorani Qaida 1.0.$N" --notes "$NOTE" --latest=false
+          gh release create qaida-$N download/NooraniQaida.apk NooraniQaida-play-unsigned.aab -R $R --title "Noorani Qaida 1.0.$N" --notes "$NOTE" --latest=false

@@ -17,7 +17,7 @@ jobs:
       - name: Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.9' }
+        with: { gradle-version: '8.13' }
       - name: Unpack app project
         run: rm -rf android-build && mkdir android-build && unzip -q android-src.zip -d android-build
       - name: Build APK (unsigned; it is signed privately before publishing)
@@ -26,6 +26,13 @@ jobs:
           QS_VERSION_CODE: ${{ github.run_number }}
           QS_VERSION_NAME: 1.1.${{ github.run_number }}
         run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Build Play Store bundle (unsigned)
+        working-directory: android-build
+        env:
+          QS_VERSION_CODE: ${{ github.run_number }}
+          QS_VERSION_NAME: 1.1.${{ github.run_number }}
+          PLAY_BUILD: '1'
+        run: gradle bundleRelease --no-daemon --stacktrace && mkdir -p ../app-build && cp app/build/outputs/bundle/release/app-release.aab ../app-build/QuranicScience-play-unsigned.aab
       - name: Save the unsigned APK and the signing tool
         run: |
           mkdir -p app-build

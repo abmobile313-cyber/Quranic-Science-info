@@ -2,6 +2,8 @@
    The app compares its own versionCode with download/fahm-version.json, shows a banner and an Android notification. */
 (function () {
   'use strict';
+  /* Play Store copies are updated by the Play Store itself: no own update check there */
+  if (/QSPlay\//.test(navigator.userAgent)) { window.QaidaUpdate = { check() { }, label: () => '' }; return; }
   const URL = 'https://quranicscience.info/download/qaida-version.json';
   const L = {
     ru: { t: 'Naya update aa gaya', b: 'Noorani Qaida ka naya version tayyar hai. Update karein — nayi cheezein aur sudhaar.', go: 'Update karein', later: 'Baad mein', ok: 'Aap sabse naye version par hain', chk: 'Update check karein', how: 'Download hone ke baad file kholein aur "Install / Update" dabayein. Aap ka data mehfooz rahega.' },

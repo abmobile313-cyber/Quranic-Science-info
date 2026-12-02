@@ -28,3 +28,15 @@ html[dir=rtl] .tk::after{right:auto;left:-6px;transform:scaleY(-1)}
 .mode{position:relative;overflow:hidden}
 .mode::before{content:'';position:absolute;inset:auto -10px -14px auto;width:70px;height:70px;background:url(icons/buti.svg) center/90px;opacity:.9;filter:brightness(2.2) saturate(.2);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.tk{animation:none!important}}
+#aidl{position:fixed;inset:0;z-index:99990;background:#0007;display:flex;align-items:center;justify-content:center}
+#aidl>div{background:var(--paper,#fff8e7);color:var(--k,#222);border-radius:18px;padding:22px 20px;width:min(86vw,360px);text-align:center;box-shadow:0 0 0 2px #c99a2e,0 20px 50px #0006}
+#aidl i{display:block;height:12px;border-radius:9px;background:#0002;margin:14px 0 8px;overflow:hidden}
+#aidl s{display:block;height:100%;width:0;background:linear-gradient(90deg,#0f6662,#c99a2e);transition:width .3s}
+html[data-play] [data-a=upd],html[data-play] #bUpd{display:none!important}
+/* live voice meter while the child reads (moves with the real microphone level) */
+#coach .ci{position:relative}
+#coach .eq{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);display:flex;gap:3px;align-items:flex-end;height:14px}
+#coach .eq i{display:block;width:4px;border-radius:3px;background:linear-gradient(#ffd45a,#0f8a6a);height:calc(3px + 11px * var(--lv,0));transition:height .08s}
+#coach .eq i:nth-child(2),#coach .eq i:nth-child(4){height:calc(3px + 8px * var(--lv,0))}
+#coach .eq i:nth-child(1),#coach .eq i:nth-child(5){height:calc(2px + 5px * var(--lv,0))}
+#coach:not(.mic) .eq{display:none}

@@ -134,7 +134,7 @@ function buildIndex() {
       if (pendingStart) { STARTS[SC.length] = 1; pendingStart = false; }
       const key = x.s + ':' + x.a; let ai = AYI[key];
       if (ai === undefined) { ai = AYI[key] = AY.length; AY.push({ s: x.s, a: x.a, first: SC.length, last: SC.length }); }
-      AY[ai].last = SC.length; SC.push({ s: x.s, a: x.a, w: x.w, loc, n, ai, wt: window.FahmTiming ? FahmTiming.weight(x.t) : n.length + 1 });
+      AY[ai].last = SC.length; SC.push({ s: x.s, a: x.a, w: x.w, loc, n, t: x.t, ai, wt: window.FahmTiming ? FahmTiming.weight(x.t) : n.length + 1 });
     });
   }));
 }
@@ -663,8 +663,18 @@ const tickOn = () => (A.st().htick || 'off') === 'on';
 /* ---------- speech recognition layer ---------- */
 function nativeOk() { try { return !!(window.FahmAndroid && window.FahmAndroid.speechAvailable && window.FahmAndroid.speechAvailable()); } catch (e) { return false; } }
 function webOk() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+/* "AI Ustad": Tarteel's open Quran model running inside the phone (asr/fasr.js) */
+const aiReady = () => !!(window.FahmASR && FahmASR.state() === 'ready');
+const aiWanted = () => (A.st().heng || 'ai') === 'ai';
 function recStart() {
   if (!hz.want) return; hz.proc = {}; hz.prev = null; hz.sess++;
+  if (hz.ai) {
+    const my = hz.sess;
+    FahmASR.start((i, text, fin) => { if (my === hz.sess && hz.want && !hz.busy) onHeard('a' + my + '_' + i, text, fin); },
+      { onLevel: v => { const m = $('#rMic'); if (m) m.style.setProperty('--lv', v.toFixed(2)); } })
+      .catch(e => { if (/Permission|NotAllowed/i.test(String(e && (e.name || e.message)))) fatal('mic'); else { hz.ai = false; recStart(); } });
+    return;
+  }
   if (hz.native) { try { window.FahmAndroid.startListen('ar-SA'); } catch (e) { fatal('noRec'); } return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; const r = new SR(); const my = hz.sess; hz.sr = r;
   r.lang = 'ar-SA'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
@@ -675,6 +685,7 @@ function recStart() {
 }
 function recStop() {
   hz.sess++;
+  if (hz.ai) { try { FahmASR.stop(); } catch (e) { } return; }
   if (hz.native) { try { window.FahmAndroid.stopListen(); } catch (e) { } return; }
   if (hz.sr) { try { hz.sr.onend = null; hz.sr.abort(); } catch (e) { } hz.sr = null; }
 }
@@ -912,6 +923,8 @@ function onHeard(idx, text, fin) {
   if (toks.length > done) hz.lastAct = Date.now();
   const nt = toks.slice(done); if (!nt.length) { if (fin) hz.proc[idx] = Math.max(done, toks.length); return; }
   const p0 = hz.tr.p; let rest = nt, used = 0;
+  const raw = String(idx).charAt(0) === 'a' ? String(text || '').trim().split(/\s+/) : null;
+  if (raw && fin) setTimeout(() => harakatNotes(raw, p0), 0);
   while (rest.length) {
     const r = hz.tr.feed(rest, fin); used += r.used; let hard = false;
     for (const ev of r.ev) {
@@ -944,6 +957,19 @@ function onHeard(idx, text, fin) {
   if (hz.tr.p !== p0) { const w = SC[posAi()]; if (w) ensureLoc(w.loc); markNext(); savePos(w.ai); if (hz.own && w) ownAdvance(w.ai); }
 }
 
+/* AI Ustad: the model hears the vowels too. Same letters but a different zabar/zer/pesh -> a quiet note in the report (never an alarm). */
+function harakatNotes(raw, p0) {
+  try {
+    if (!hz.on || !hz.tr || !window.FahmASR) return; const p1 = hz.tr.p; let j = 0;
+    for (let k = p0; k < p1 && j < raw.length; k++) {
+      const w = SC[k]; if (!w || !w.t) continue;
+      let m = -1; for (let q = j; q < Math.min(raw.length, j + 3); q++) if (H.norm(raw[q]) === w.n) { m = q; break; }
+      if (m < 0) continue; j = m + 1;
+      const d = FahmASR.harakatDiff(raw[m], w.t);
+      if (d) { hz.cur.soft.push({ ai: w.ai, idx: k, kind: 'makhraj', n: 0, heard: [raw[m]], letters: [L3('زبر/زیر/پیش', 'zabar/zer/pesh', 'vowel')], t: Date.now() - hz.cur.t0, abs: Date.now() }); const e = q(w.loc); if (e) e.classList.add('hk'); }
+    }
+  } catch (e) { }
+}
 /* Build 30: MUTASHABIHAT hint. A word is a "fork" when the 4 words before it also occur somewhere else in the Quran but are followed by a DIFFERENT word. Such places are where a Hafiz slips into the wrong ayah — they get a small gold dot above the word (quiet, no sound). */
 let FORK = null; const SCI = { src: null, m: null };
 function forkBuild() {
@@ -1204,10 +1230,27 @@ function setPlanQuick(k) {
 
 /* ----- start / daur loop ----- */
 function newDaur(n) { return { n, t0: Date.now(), t1: 0, words: 0, busyMs: 0, mist: [], soft: [], stalls: [] }; }
-function hzStart(fromAi, plan, daur0) {
+async function aiOffer() {
+  if (!window.FahmASR || !window.FahmModel || !aiWanted() || FahmASR.state() !== 'none') return;
+  const st = A.st(); if (st.aiNo && Date.now() - st.aiNo < 3 * 864e5) return;
+  const ok = await new Promise(res => {
+    const d = document.createElement('div'); d.id = 'aiq'; d.innerHTML = `<div class="aiq-c"><b>🎓 ${esc(L3('AI استاد', 'AI Ustad', 'AI Ustad'))}</b><p>${esc(L3('قرآن سن کر ہر لفظ جانچنے والا ماڈل اب فون ہی میں چلے گا — انٹرنیٹ کے بغیر، آپ کی آواز فون سے باہر نہیں جائے گی۔ ایک بار تقریباً 107 MB ڈاؤن لوڈ (Wi-Fi بہتر)۔', 'Quran sun kar har lafz, chhooti ayat aur zabar/zer/pesh jaanchne wala model ab phone hi mein chalega — internet ke bagair, aapki awaaz phone se bahar nahi jaayegi. Ek baar ~107 MB download (Wi-Fi behtar).', 'A Quran listening model that checks every word, skipped ayat and vowels now runs on your phone — no internet, your voice never leaves the phone. One-time download of about 107 MB (Wi-Fi is best).'))}</p><button class="po on" data-q="y">⬇ ${esc(L3('ڈاؤن لوڈ کریں', 'Download karein', 'Download'))}</button><button class="po" data-q="n">${esc(L3('بعد میں', 'Baad mein', 'Later'))}</button></div>`;
+    document.body.appendChild(d); d.addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; d.remove(); res(b.dataset.q === 'y'); });
+  });
+  if (!ok) { st.aiNo = Date.now(); A.save(); return; }
+  const box = document.createElement('div'); box.id = 'aiq'; box.innerHTML = `<div class="aiq-c"><b>${esc(L3('AI استاد ڈاؤن لوڈ ہو رہا ہے…', 'AI Ustad download ho raha hai…', 'Downloading the AI Ustad…'))}</b><i class="aiq-b"><s></s></i><small>0%</small></div>`; document.body.appendChild(box);
+  try {
+    await FahmASR.download(p => { box.querySelector('s').style.width = p + '%'; box.querySelector('small').textContent = Math.round(p) + '%'; });
+    box.querySelector('small').textContent = L3('تیار ہو رہا ہے…', 'Tayyar ho raha hai…', 'Getting ready…'); await FahmASR.load(); A.toast(L3('AI استاد تیار ✓', 'AI Ustad tayyar ✓', 'AI Ustad ready ✓'));
+  } catch (e) { A.toast(L3('ڈاؤن لوڈ نہیں ہو سکا', 'Download nahi ho saka — internet check karein', 'Download failed — check the internet'), 3500); }
+  box.remove();
+}
+async function hzStart(fromAi, plan, daur0) {
+  await aiOffer();
   hz.own = !!hz.ownNext; hz.ownNext = false; hz.ownAi = null;
   stopAudio(); unlockAc(); popClose(); resHide();
-  hz.native = nativeOk(); if (!hz.native && !webOk()) { A.toast(R('noRec'), 4500); return; }
+  hz.ai = aiReady() && aiWanted();
+  hz.native = nativeOk(); if (!hz.ai && !hz.native && !webOk()) { A.toast(R('noRec'), 4500); return; }
   const st = A.st(); if (!st.v3h) { st.v3h = 1; st.hs = 'n'; st.htick = 'off'; st.hflow = 'flow'; A.save(); } if (!st.hs) st.hs = 'n'; if (!st.hsil) st.hsil = 4; if (!st.hmode) st.hmode = 'look';
   const pl = plan || planDefault(); st.hplan = pl; A.save();
   hz.plan = pl; hz.fi = AYI[pl.fs + ':' + pl.fa]; hz.ti = AYI[pl.ts + ':' + pl.ta]; hz.all = []; hz.daur = daur0 || 1; hz.finished = false; hz.startAi = fromAi != null ? Math.max(hz.fi, Math.min(hz.ti, fromAi)) : hz.fi;
@@ -1542,6 +1585,7 @@ function popRange() {
 function popHafiz() {
   const st = A.st(); const sw = (k, v, t, on) => `<button class="po sm ${on ? 'on' : ''}" data-hk="${k}" data-hv="${v}">${esc(t)}</button>`;
   $('#rpop').innerHTML = `<h4>${esc(R('hafiz'))}</h4><div class="pr"><span>${esc(R('sens'))}</span>${sw('hs', 'h', R('sH'), (st.hs || 'h') === 'h')}${sw('hs', 'n', R('sN'), st.hs === 'n')}${sw('hs', 's', R('sS'), st.hs === 's')}</div>` +
+    `<div class="pr"><span>${esc(L3('سننے والا', 'Sunne wala', 'Listener'))}</span>${sw('heng', 'ai', '🎓 ' + L3('AI استاد (فون میں)', 'AI Ustad (phone mein)', 'AI Ustad (on phone)') + (window.FahmASR && FahmASR.state() === 'ready' ? ' ✓' : ''), (st.heng || 'ai') === 'ai')}${sw('heng', 'g', L3('گوگل', 'Google', 'Google'), st.heng === 'g')}</div>` +
     `<div class="pr"><span>${esc(R('sil'))}</span>${[3.5, 4, 5].map(v => sw('hsil', v, v + ' ' + R('sec'), (st.hsil || 4) === v)).join('')}</div>` +
     `<div class="pr"><span></span>${sw('hmode', 'look', R('look'), (st.hmode || 'look') === 'look')}${sw('hmode', 'mem', R('mem'), st.hmode === 'mem')}</div>` +
     `<div class="pr"><span>${esc(R('flowL'))}</span>${sw('hflow', 'flow', R('flowOn'), (st.hflow || 'flow') === 'flow')}${sw('hflow', 'ustad', R('flowOff'), st.hflow === 'ustad')}</div>` +

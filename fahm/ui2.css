@@ -415,3 +415,14 @@ body.light #onb .ob-wv{background:radial-gradient(ellipse at 50% 0%,rgba(255,255
 /* Build 21: report / progress screens are opaque so the mushaf page never shows through */
 body #rrep{background:#150d12!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 body.light #rrep{background:#fbf6e6!important}
+/* AI Ustad: download card, live mic level, harakat note */
+#aiq{position:fixed;inset:0;z-index:99990;background:#000a;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+#aiq .aiq-c{width:min(88vw,380px);padding:22px 20px;border-radius:22px;background:linear-gradient(160deg,#3a0d1fcc,#12060ccc);border:1px solid #d4af3766;color:#fff3dc;text-align:center;box-shadow:0 24px 60px #000b}
+#aiq .aiq-c b{display:block;font-size:20px;color:#f3d37a;margin-bottom:8px}
+#aiq .aiq-c p{font-size:15px;line-height:1.6;opacity:.92;margin:0 0 14px}
+#aiq .aiq-c .po{margin:4px}
+#aiq .aiq-b{display:block;height:12px;border-radius:9px;background:#ffffff1f;overflow:hidden;margin:14px 0 8px}
+#aiq .aiq-b s{display:block;height:100%;width:0;background:linear-gradient(90deg,#1fa6b8,#d4af37);transition:width .3s}
+#rMic.on{box-shadow:0 0 0 calc(2px + 10px * var(--lv,0)) #c0392b55}
+#rpage .wd.hk{text-decoration:underline dotted #e0a100 2px;text-underline-offset:6px}
+html[data-play] #sup .sqr,html[data-play] a[href^="upi:"],html[data-play] [data-upd]{display:none!important}
