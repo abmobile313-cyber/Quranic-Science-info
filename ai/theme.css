@@ -90,3 +90,30 @@ main.wrap{padding-bottom:110px}
 
 /* Arabic letters on the makharij keys use the IndoPak face, never the Urdu Nastaliq of the page */
 .mlk b,.mlk .ar,.mltag,.mlw .ar{font-family:"QS IndoPak","Noto Naskh Arabic",serif!important}
+
+/* Makharij Anatomy view (anat.js): points on the specimen, chapter pills, tissue slider, tap card */
+.ml3o.ana{pointer-events:none}.ana .anpt,.ana .anhd{pointer-events:auto}
+.ana .anpt{cursor:pointer;transition:opacity .3s}.ana .andot{transition:r .2s}.ana .anring{opacity:.5}
+.ana .annum{font:700 19px/1 Outfit,Inter,sans-serif;fill:#10161d;pointer-events:none}
+.ana .anpt.sel .anring,.ana .anpt.act .anring{opacity:1;stroke-width:5;animation:anpulse 1.1s ease-in-out infinite}.ana .anpt.sel .andot,.ana .anpt.act .andot{r:19}
+@keyframes anpulse{50%{transform:scale(1.25)}}.ana .anring{transform-box:fill-box;transform-origin:center}
+.ana .antag text{font:600 23px/1 Outfit,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif}.ana .antag{pointer-events:none}
+.anp{display:grid;gap:7px;padding:8px 4px 2px;color:#eaf6ff}
+.anch{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;-webkit-overflow-scrolling:touch}.anch::-webkit-scrollbar{display:none}
+.anpill{flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid #33465a;background:#0d1822;color:#d9ebf7;border-radius:999px;padding:7px 12px;font:600 13px/1 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;cursor:pointer;min-height:34px}
+.anpill i{width:9px;height:9px;border-radius:50%;display:inline-block}.anpill.on{background:#ffd56a;border-color:#ffd56a;color:#1c1712}
+.anr{direction:ltr;padding-inline:6px;display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font:600 12px/1.2 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;color:#9fb3c4}
+.anr input{width:100%;accent-color:#ffd56a;min-height:28px;margin:0}
+@media(max-width:760px){.anr,.anleg{padding-inline-end:58px}}
+.anleg{display:flex;flex-wrap:wrap;gap:4px 12px;font:500 12px/1.3 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;color:#d9ebf7}.anleg[hidden]{display:none}
+.anleg span{display:inline-flex;align-items:center;gap:5px}.anleg i{width:11px;height:11px;border-radius:3px;display:inline-block;border:1px solid #fff6}
+.anc{background:#0d1822;color:#eaf6ff;border:1px solid #33465a;border-radius:16px;padding:12px 14px;display:grid;gap:8px}
+.anh0{font:600 14px/1.5 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;color:#9fb3c4}.anh0.live{color:#eaf6ff}.anh0 b{color:#ffe08a}
+.anh0 .ar,.anar{font-family:"QS IndoPak","Noto Naskh Arabic",serif!important}
+.anh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.and{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font:700 14px/1 Outfit,Inter,sans-serif;color:#10161d;font-style:normal}
+.anar{font-size:26px;line-height:1.6;color:#ffe08a}.ann{font:600 15px/1.3 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;color:#eaf6ff;flex:1;min-width:0}
+.anx{border:0;background:#1d2b3a;color:#d9ebf7;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:14px}
+.and2{margin:0;font:400 14px/1.7 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;color:#d9ebf7}.annone{margin:0;font-size:13px;color:#9fb3c4}
+.anls{font:600 12px/1.3 Outfit,Inter,"Noto Sans Devanagari","Noto Nastaliq Urdu",sans-serif;color:#9fb3c4}
+.anl{display:flex;flex-wrap:wrap;gap:6px}.anlb{min-width:44px;min-height:44px;border-radius:12px;border:1px solid #8a6a2a;background:#161f29;color:#ffe08a;font-size:24px;line-height:1;cursor:pointer;padding:6px 10px 2px}.anlb:active{background:#ffd56a;color:#1c1712}
+@media (prefers-reduced-motion:reduce){.ana .anpt.sel .anring,.ana .anpt.act .anring{animation:none}}
