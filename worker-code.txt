@@ -302,7 +302,7 @@ export const AMOUNTS = {
   "INR:4189": "ai-video-editing", "USD:52": "ai-video-editing", "INR:4179": "ai-content-creation", "USD:53": "ai-content-creation", "INR:9799": "ai-creator", "USD:122": "ai-creator",
   "INR:1999": "ai-video-editing-full", "USD:25": "ai-video-editing-full", "INR:1989": "ai-content-creation-full", "USD:24": "ai-content-creation-full", "INR:4499": "ai-creator-full", "USD:55": "ai-creator-full",
   "INR:3499": "ai-video-editing-live", "USD:43": "ai-video-editing-live", "INR:3489": "ai-content-creation-live", "USD:42": "ai-content-creation-live", "INR:7499": "ai-creator-live", "USD:92": "ai-creator-live",
-  /* AI Film, Ads & Video Editing (live, taught by the founder): 40% off till 30 Nov, then the full fee */
+  /* AI Film, Ads & Video Editing (live, taught by the founder): 40% off till 31 Dec, then the full fee */
   "INR:6999": "ai-film-ads-video-editing", "USD:84": "ai-film-ads-video-editing", "INR:11665": "ai-film-ads-video-editing", "USD:140": "ai-film-ads-video-editing",
   "INR:19598": "aio-ai-film-combo", "USD:242": "aio-ai-film-combo"
 };
@@ -358,12 +358,125 @@ export async function handlePayment(env, evt, fs, fetchImpl = fetch) {
 }
 
 
-/* ---------- WhatsApp bot: role-aware free replies (people message us first, so every reply is free) ---------- */
-const BOT_MENU = {
-  student: "Reply with a number:\n1 – My next class\n2 – My courses & fee status\n3 – My certificate\n4 – Talk to a person\n0 – This menu",
-  teacher: "Reply with a number:\n1 – My next class\n2 – Open student doubts\n4 – Talk to the owner\n0 – This menu",
-  visitor: "Reply with a number:\n1 – Courses & fees\n2 – How to join\n3 – Seats left in the first batch\n4 – Talk to a person\n0 – This menu"
+/* ---------- WhatsApp bot v2 (Dec 2026): language once, then role menu, student/teacher code, daily attendance + class brief ----------
+   People message us first, so every reply is free (24-hour window). The daily check-in below keeps that window open:
+   attendance, "how was the class", teacher's class brief and tomorrow's class all travel inside it. */
+export const BATCH_INFO = { enrol: L5x("31 December 2026", "31 December 2026", "31 دسمبر 2026", "31 दिसंबर 2026", "31 ديسمبر 2026"), start: L5x("1 January 2027", "1 January 2027", "1 جنوری 2027", "1 जनवरी 2027", "1 يناير 2027") };
+function L5x(en, ro, ur, hi, ar) { return { en, ro, ur, hi, ar }; }
+const L5 = L5x;
+const fillT = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => v[k] === undefined || v[k] === null ? "" : v[k]);
+export const tx = (o, lang, v) => fillT((o && (o[lang] || o.en)) || "", v);
+const LANG_ORDER = ["ur", "hi", "ro", "en", "ar"];
+const LANG_MENU = "Assalamu Alaikum! 🌙 *Quranic Science*\nApni zaban chunein · اپنی زبان چنیں · अपनी भाषा चुनें · Choose your language · اختر لغتك\n\n1️⃣ اردو\n2️⃣ हिन्दी\n3️⃣ Roman Urdu\n4️⃣ English\n5️⃣ العربية\n\nSirf number bhejein (1-5) · Just send the number";
+const normDigits = s => String(s || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[०-९]/g, d => "०१२३४५६७८९".indexOf(d));
+const LANG_NAMES = { urdu: "ur", "اردو": "ur", ur: "ur", hindi: "hi", "हिन्दी": "hi", "हिंदी": "hi", "roman urdu": "ro", roman: "ro", hinglish: "ro", ro: "ro", english: "en", en: "en", arabic: "ar", "عربي": "ar", "العربية": "ar", "عربى": "ar", ar: "ar" };
+const langByName = t => LANG_NAMES[String(t || "").trim().toLowerCase()] || "";
+const langByPick = t => { const m = /^([1-5])$/.exec(String(t || "").trim()); return m ? LANG_ORDER[+m[1] - 1] : langByName(t); };
+
+const M = {
+  saved: L5("✅ Language saved. You can change it any time by sending 8.", "✅ Zaban save ho gayi. Kabhi bhi badalne ke liye 8 bhejein.", "✅ زبان محفوظ ہو گئی۔ کبھی بھی بدلنے کے لیے 8 بھیجیں۔", "✅ भाषा सेव हो गई। कभी भी बदलने के लिए 8 भेजें।", "✅ تم حفظ اللغة. يمكنك تغييرها في أي وقت بإرسال 8."),
+  hdr: L5("Reply with a number:", "Number bhejein:", "نمبر لکھ کر جواب دیں:", "नंबर भेजकर जवाब दें:", "أرسل رقماً:"),
+  welcomeV: L5("Assalamu Alaikum{name}! Welcome to Quranic Science 🌙\nLive Zoom courses with recordings: Tajweed, Arabic Speaking, AI Masterclass, Video Editing, Content Creation and more.\nFirst batch: enrolment till {enrol}, classes from {start}. Only 100 seats per batch.",
+    "Assalamu Alaikum{name}! Quranic Science mein khush aamdeed 🌙\nLive Zoom classes aur recordings: Tajweed, Arabic Speaking, AI Masterclass, Video Editing, Content Creation aur bahut kuch.\nPehla batch: admission {enrol} tak, classes {start} se. Har batch mein sirf 100 seats.",
+    "السلام علیکم{name}! Quranic Science میں خوش آمدید 🌙\nلائیو زوم کلاسز اور ریکارڈنگز: تجوید، عربی اسپیکنگ، AI ماسٹرکلاس، ویڈیو ایڈیٹنگ، کنٹینٹ کری ایشن اور مزید۔\nپہلا بیچ: داخلہ {enrol} تک، کلاسز {start} سے۔ ہر بیچ میں صرف 100 سیٹیں۔",
+    "अस्सलामु अलैकुम{name}! Quranic Science में आपका स्वागत है 🌙\nलाइव ज़ूम क्लास और रिकॉर्डिंग: तजवीद, अरबी स्पीकिंग, AI मास्टरक्लास, वीडियो एडिटिंग, कंटेंट क्रिएशन और बहुत कुछ।\nपहला बैच: दाख़िला {enrol} तक, क्लास {start} से। हर बैच में सिर्फ़ 100 सीट।",
+    "السلام عليكم{name}! أهلاً بك في Quranic Science 🌙\nدورات مباشرة على زوم مع تسجيلات: التجويد، العربية المحادثة، ماستركلاس الذكاء الاصطناعي، المونتاج، صناعة المحتوى والمزيد.\nالدفعة الأولى: التسجيل حتى {enrol}، والدروس تبدأ من {start}. 100 مقعد فقط لكل دفعة."),
+  studentOn: L5("Assalamu Alaikum {name}! ✅ WhatsApp is ON for your classes.\nYou will get here: class reminders, attendance and class brief, fee receipt, your teacher's answers and your certificate.\n🕌 Daily: after every class send *HAZIR* here to mark attendance and get the class brief.",
+    "Assalamu Alaikum {name}! ✅ Aapki classes ke liye WhatsApp ON hai.\nYahan milega: class reminder, hazri aur class ka khulasa, fee receipt, teacher ke jawab aur certificate.\n🕌 Roz: har class ke baad yahan *HAZIR* bhejein, hazri lag jayegi aur class ka khulasa milega.",
+    "السلام علیکم {name}! ✅ آپ کی کلاسز کے لیے واٹس ایپ آن ہے۔\nیہاں ملے گا: کلاس ریمائنڈر، حاضری اور کلاس کا خلاصہ، فیس رسید، استاد کے جوابات اور سرٹیفکیٹ۔\n🕌 روزانہ: ہر کلاس کے بعد یہاں *HAZIR* بھیجیں، حاضری لگ جائے گی اور کلاس کا خلاصہ ملے گا۔",
+    "अस्सलामु अलैकुम {name}! ✅ आपकी क्लासों के लिए व्हाट्सऐप ऑन है।\nयहाँ मिलेगा: क्लास रिमाइंडर, हाज़िरी और क्लास का सार, फ़ीस रसीद, टीचर के जवाब और सर्टिफ़िकेट।\n🕌 रोज़: हर क्लास के बाद यहाँ *HAZIR* भेजें, हाज़िरी लग जाएगी और क्लास का सार मिलेगा।",
+    "السلام عليكم {name}! ✅ واتساب مفعّل لحصصك.\nستصلك هنا: تذكيرات الحصص، الحضور وملخص الحصة، إيصال الرسوم، ردود المعلم والشهادة.\n🕌 يومياً: بعد كل حصة أرسل *HAZIR* هنا لتسجيل حضورك والحصول على ملخص الحصة."),
+  teacherOn: L5("Assalamu Alaikum {name}! ✅ Teacher alerts are ON.\nYou will get here: new student doubts and a reminder 1 hour before your class.\n🕌 Daily: after every class send *DONE* here to see attendance, then send a short class brief for your students.",
+    "Assalamu Alaikum {name}! ✅ Teacher alerts ON hain.\nYahan milega: students ke naye sawal aur class se 1 ghanta pehle reminder.\n🕌 Roz: har class ke baad yahan *DONE* bhejein, hazri dekhein, phir students ke liye chhota sa class khulasa bhejein.",
+    "السلام علیکم {name}! ✅ ٹیچر الرٹس آن ہیں۔\nیہاں ملے گا: طلبہ کے نئے سوال اور کلاس سے 1 گھنٹہ پہلے ریمائنڈر۔\n🕌 روزانہ: ہر کلاس کے بعد یہاں *DONE* بھیجیں، حاضری دیکھیں، پھر طلبہ کے لیے مختصر کلاس خلاصہ بھیجیں۔",
+    "अस्सलामु अलैकुम {name}! ✅ टीचर अलर्ट ऑन हैं।\nयहाँ मिलेगा: स्टूडेंट्स के नए सवाल और क्लास से 1 घंटा पहले रिमाइंडर।\n🕌 रोज़: हर क्लास के बाद यहाँ *DONE* भेजें, हाज़िरी देखें, फिर स्टूडेंट्स के लिए छोटा क्लास सार भेजें।",
+    "السلام عليكم {name}! ✅ تنبيهات المعلم مفعّلة.\nستصلك هنا: أسئلة الطلاب الجديدة وتذكير قبل حصتك بساعة.\n🕌 يومياً: بعد كل حصة أرسل *DONE* هنا لترى الحضور، ثم أرسل ملخصاً قصيراً للطلاب."),
+  teacherCode: L5("Your teacher code: *{code}*\n📱 Teacher app: download it from {site}, log in with the same email and enter your teacher code.", "Aapka teacher code: *{code}*\n📱 Teacher app: {site} se download karein, wahi email se login karein aur apna teacher code dalein.", "آپ کا ٹیچر کوڈ: *{code}*\n📱 ٹیچر ایپ: {site} سے ڈاؤن لوڈ کریں، اسی ای میل سے لاگ اِن کریں اور اپنا ٹیچر کوڈ ڈالیں۔", "आपका टीचर कोड: *{code}*\n📱 टीचर ऐप: {site} से डाउनलोड करें, उसी ईमेल से लॉग इन करें और अपना टीचर कोड डालें।", "رمز المعلم الخاص بك: *{code}*\n📱 تطبيق المعلم: حمّله من {site}، سجّل الدخول بنفس البريد وأدخل رمزك."),
+  det: L5("🎓 *Your details*", "🎓 *Aapki details*", "🎓 *آپ کی تفصیل*", "🎓 *आपकी जानकारी*", "🎓 *بياناتك*"),
+  detCode: L5("Student code", "Student code", "اسٹوڈنٹ کوڈ", "स्टूडेंट कोड", "رمز الطالب"),
+  detOpen: L5("Open courses", "Khule hue courses", "کھلے ہوئے کورسز", "खुले हुए कोर्स", "الدورات المفتوحة"),
+  detBatch: L5("Batch", "Batch", "بیچ", "बैच", "الدفعة"),
+  detRec: L5("🧾 Fee receipt", "🧾 Fee receipt", "🧾 فیس رسید", "🧾 फ़ीस रसीद", "🧾 إيصال الرسوم"),
+  detApp: L5("📱 Your Quranic Science app is ready: download it from {site}, log in with Google and enter your code {code}.", "📱 Aapka Quranic Science app tayyar hai: {site} se download karein, Google se login karein aur code {code} dalein.", "📱 آپ کی Quranic Science ایپ تیار ہے: {site} سے ڈاؤن لوڈ کریں، گوگل سے لاگ اِن کریں اور کوڈ {code} ڈالیں۔", "📱 आपका Quranic Science ऐप तैयार है: {site} से डाउनलोड करें, Google से लॉग इन करें और कोड {code} डालें।", "📱 تطبيق Quranic Science جاهز: حمّله من {site}، سجّل الدخول بحساب Google وأدخل الرمز {code}."),
+  batchM: L5("Morning", "Subah", "صبح", "सुबह", "صباحاً"), batchE: L5("Evening", "Shaam", "شام", "शाम", "مساءً"),
+  askCode: L5("Please send your *student code* (example: ABC123M) or your *teacher code* (example: T-ABC123-XX).\nIf you registered with a different mobile number, send your code and your name (example: ABC123M Ahmed).\nSend 0 to cancel.",
+    "Apna *student code* bhejein (misaal: ABC123M) ya *teacher code* (misaal: T-ABC123-XX).\nAgar aapne doosre mobile number se register kiya tha to code ke saath apna naam bhi likhein (misaal: ABC123M Ahmed).\nRokne ke liye 0 bhejein.",
+    "اپنا *اسٹوڈنٹ کوڈ* بھیجیں (مثال: ABC123M) یا *ٹیچر کوڈ* (مثال: T-ABC123-XX)۔\nاگر آپ نے دوسرے موبائل نمبر سے رجسٹر کیا تھا تو کوڈ کے ساتھ اپنا نام بھی لکھیں (مثال: ABC123M Ahmed)۔\nرکنے کے لیے 0 بھیجیں۔",
+    "अपना *स्टूडेंट कोड* भेजें (मिसाल: ABC123M) या *टीचर कोड* (मिसाल: T-ABC123-XX)।\nअगर आपने दूसरे मोबाइल नंबर से रजिस्टर किया था तो कोड के साथ अपना नाम भी लिखें (मिसाल: ABC123M Ahmed)।\nरोकने के लिए 0 भेजें।",
+    "أرسل *رمز الطالب* (مثال: ABC123M) أو *رمز المعلم* (مثال: T-ABC123-XX).\nإذا سجّلت برقم جوال آخر فأرسل الرمز مع اسمك (مثال: ABC123M Ahmed).\nأرسل 0 للإلغاء."),
+  codeBad: L5("Sorry, we could not match this code. Check it in your Quranic Science app (Profile) or on your fee receipt and send it again, or send {h} to talk to our team.", "Maazrat, yeh code match nahin hua. Apne Quranic Science app (Profile) ya fee receipt mein dekhkar dobara bhejein, ya team se baat ke liye {h} bhejein.", "معذرت، یہ کوڈ میچ نہیں ہوا۔ اپنی Quranic Science ایپ (پروفائل) یا فیس رسید میں دیکھ کر دوبارہ بھیجیں، یا ٹیم سے بات کے لیے {h} بھیجیں۔", "माफ़ कीजिए, यह कोड मेल नहीं खाया। अपने Quranic Science ऐप (प्रोफ़ाइल) या फ़ीस रसीद में देखकर दोबारा भेजें, या टीम से बात के लिए {h} भेजें।", "عذراً، لم نتمكن من مطابقة هذا الرمز. تحقق منه في تطبيقك (الملف الشخصي) أو إيصال الرسوم وأرسله مجدداً، أو أرسل {h} للتحدث مع الفريق."),
+  codeNeedName: L5("Your code is correct, but this WhatsApp number is different from the one you registered with. Please send your code and your name together (example: ABC123M Ahmed).", "Aapka code sahi hai, lekin yeh WhatsApp number register wale number se alag hai. Code ke saath apna naam bhi bhejein (misaal: ABC123M Ahmed).", "آپ کا کوڈ درست ہے، مگر یہ واٹس ایپ نمبر رجسٹر والے نمبر سے مختلف ہے۔ کوڈ کے ساتھ اپنا نام بھی بھیجیں (مثال: ABC123M Ahmed)۔", "आपका कोड सही है, लेकिन यह व्हाट्सऐप नंबर रजिस्टर वाले नंबर से अलग है। कोड के साथ अपना नाम भी भेजें (मिसाल: ABC123M Ahmed)।", "رمزك صحيح، لكن رقم واتساب هذا يختلف عن الرقم المسجّل. أرسل الرمز مع اسمك (مثال: ABC123M Ahmed)."),
+  codeLock: L5("Too many wrong tries today. Please try again tomorrow or send {h} to talk to our team.", "Aaj bahut ghalat koshishein ho gayin. Kal dobara koshish karein ya team se baat ke liye {h} bhejein.", "آج بہت زیادہ غلط کوششیں ہو گئیں۔ کل دوبارہ کوشش کریں یا ٹیم سے بات کے لیے {h} بھیجیں۔", "आज बहुत ग़लत कोशिशें हो गईं। कल दोबारा कोशिश करें या टीम से बात के लिए {h} भेजें।", "محاولات خاطئة كثيرة اليوم. حاول غداً أو أرسل {h} للتحدث مع الفريق."),
+  codeOther: L5("✅ Your request is noted. This code is linked to another WhatsApp number, so for safety our team will check and link this number. Reply here within 24 hours (not instantly).", "✅ Aapki request note ho gayi. Yeh code kisi aur WhatsApp number se juda hai, isliye hifazat ke liye hamari team check karke yeh number link karegi. 24 ghante mein yahin jawab milega.", "✅ آپ کی درخواست نوٹ ہو گئی۔ یہ کوڈ کسی اور واٹس ایپ نمبر سے جڑا ہے، اس لیے حفاظت کے لیے ہماری ٹیم چیک کر کے یہ نمبر جوڑ دے گی۔ 24 گھنٹے میں یہیں جواب ملے گا۔", "✅ आपकी रिक्वेस्ट नोट हो गई। यह कोड किसी और व्हाट्सऐप नंबर से जुड़ा है, इसलिए सुरक्षा के लिए हमारी टीम जाँचकर यह नंबर जोड़ देगी। 24 घंटे में यहीं जवाब मिलेगा।", "✅ تم تسجيل طلبك. هذا الرمز مرتبط برقم واتساب آخر، ولذلك سيتحقق فريقنا ويربط هذا الرقم. سيصلك الرد هنا خلال 24 ساعة."),
+  linked: L5("✅ Verified! Your WhatsApp is now linked to your Quranic Science account.", "✅ Verify ho gaya! Aapka WhatsApp ab Quranic Science account se link ho gaya.", "✅ تصدیق ہو گئی! آپ کا واٹس ایپ اب Quranic Science اکاؤنٹ سے جڑ گیا ہے۔", "✅ वेरिफ़ाई हो गया! आपका व्हाट्सऐप अब Quranic Science अकाउंट से जुड़ गया है।", "✅ تم التحقق! تم ربط واتساب بحسابك في Quranic Science."),
+  human: L5("✅ Your message is noted. Our team will reply here within 24 hours (not instantly).\nMost answers are in the menu: send 0.", "✅ Aapka paigham note ho gaya. Hamari team 24 ghante mein yahin jawab degi (foran nahin).\nZyada tar jawab menu mein hain: 0 bhejein.", "✅ آپ کا پیغام نوٹ ہو گیا ہے۔ ہماری ٹیم 24 گھنٹے میں یہیں جواب دے گی (فوراً نہیں)۔\nزیادہ تر جوابات مینو میں ہیں: 0 بھیجیں۔", "✅ आपका संदेश नोट हो गया है। हमारी टीम 24 घंटे में यहीं जवाब देगी (तुरंत नहीं)।\nज़्यादातर जवाब मेन्यू में हैं: 0 भेजें।", "✅ تم تسجيل رسالتك. سيرد فريقنا هنا خلال 24 ساعة (وليس فوراً).\nمعظم الإجابات في القائمة: أرسل 0."),
+  demo: L5("✅ Your free demo request is noted. We will send the class link here and remind you 30 minutes before.", "✅ Aapki free demo ki request note ho gayi. Class ka link yahin bhejenge aur 30 minute pehle yaad dilayenge.", "✅ آپ کی مفت ڈیمو کی درخواست نوٹ ہو گئی۔ کلاس کا لنک یہیں بھیجیں گے اور 30 منٹ پہلے یاد دلائیں گے۔", "✅ आपकी फ़्री डेमो की रिक्वेस्ट नोट हो गई। क्लास का लिंक यहीं भेजेंगे और 30 मिनट पहले याद दिलाएँगे।", "✅ تم تسجيل طلب الحصة التجريبية المجانية. سنرسل رابط الحصة هنا ونذكّرك قبلها بـ 30 دقيقة."),
+  fallback: L5("This is an automatic number. Please pick a number from the menu; for anything else send {h} and our team will reply within 24 hours.", "Yeh automatic number hai. Menu se number chunein; baaki kisi bhi baat ke liye {h} bhejein, team 24 ghante mein jawab degi.", "یہ خودکار نمبر ہے۔ مینو سے نمبر چنیں؛ باقی کسی بھی بات کے لیے {h} بھیجیں، ٹیم 24 گھنٹے میں جواب دے گی۔", "यह ऑटोमैटिक नंबर है। मेन्यू से नंबर चुनें; बाकी किसी भी बात के लिए {h} भेजें, टीम 24 घंटे में जवाब देगी।", "هذا رقم آلي. اختر رقماً من القائمة؛ ولأي أمر آخر أرسل {h} وسيرد الفريق خلال 24 ساعة."),
+  courses: L5("📚 Courses & fees (first batch prices):\n{site}/#learn\nEach course shows its fee, duration, timings and an Enroll button.", "📚 Courses aur fees (pehle batch ke daam):\n{site}/#learn\nHar course mein fee, muddat, timings aur Enroll button milega.", "📚 کورسز اور فیس (پہلے بیچ کی قیمتیں):\n{site}/#learn\nہر کورس میں فیس، مدت، اوقات اور Enroll بٹن ملے گا۔", "📚 कोर्स और फ़ीस (पहले बैच की क़ीमतें):\n{site}/#learn\nहर कोर्स में फ़ीस, अवधि, समय और Enroll बटन मिलेगा।", "📚 الدورات والرسوم (أسعار الدفعة الأولى):\n{site}/#learn\nفي كل دورة ستجد الرسوم والمدة والمواعيد وزر التسجيل."),
+  join: L5("How to join:\n1) Log in at {site} (Google or mobile)\n2) Open Courses, pick a course and your batch (morning/evening)\n3) Tap Enroll and pay\n4) Your classes open automatically after payment (a few minutes) and your student code and receipt come here.", "Kaise join karein:\n1) {site} par login karein (Google ya mobile)\n2) Courses kholein, course aur batch (subah/shaam) chunein\n3) Enroll dabayein aur payment karein\n4) Payment ke chand minute baad classes khud khul jati hain aur student code aur receipt yahin aa jati hai.", "کیسے شامل ہوں:\n1) {site} پر لاگ اِن کریں (گوگل یا موبائل)\n2) کورسز کھولیں، کورس اور بیچ (صبح/شام) چنیں\n3) Enroll دبائیں اور ادائیگی کریں\n4) ادائیگی کے چند منٹ بعد کلاسز خود کھل جاتی ہیں اور اسٹوڈنٹ کوڈ اور رسید یہیں آ جاتی ہے۔", "कैसे जुड़ें:\n1) {site} पर लॉग इन करें (Google या मोबाइल)\n2) कोर्स खोलें, कोर्स और बैच (सुबह/शाम) चुनें\n3) Enroll दबाएँ और पेमेंट करें\n4) पेमेंट के कुछ मिनट बाद क्लास अपने-आप खुल जाती हैं और स्टूडेंट कोड व रसीद यहीं आ जाती है।", "طريقة الانضمام:\n1) سجّل الدخول في {site} (Google أو الجوال)\n2) افتح الدورات واختر الدورة والدفعة (صباحاً/مساءً)\n3) اضغط Enroll وادفع\n4) تُفتح حصصك تلقائياً بعد الدفع بدقائق ويصلك رمز الطالب والإيصال هنا."),
+  seatsH: L5("🪑 Seats left (100 per batch):", "🪑 Baqi seats (har batch mein 100):", "🪑 باقی سیٹیں (ہر بیچ میں 100):", "🪑 बची हुई सीटें (हर बैच में 100):", "🪑 المقاعد المتبقية (100 لكل دفعة):"),
+  seatsL: L5("• {c}: morning {m}, evening {e} seats left", "• {c}: subah {m}, shaam {e} seats baqi", "• {c}: صبح {m}، شام {e} سیٹیں باقی", "• {c}: सुबह {m}, शाम {e} सीटें बाकी", "• {c}: صباحاً {m}، مساءً {e} مقعداً"),
+  seatsF: L5("Seats fill fast – lock yours at {site}/#learn", "Seats jaldi bhar jati hain – apni seat {site}/#learn par pakki karein", "سیٹیں جلدی بھر جاتی ہیں – اپنی سیٹ {site}/#learn پر پکی کریں", "सीटें जल्दी भर जाती हैं – अपनी सीट {site}/#learn पर पक्की करें", "المقاعد تمتلئ بسرعة – احجز مقعدك في {site}/#learn"),
+  next: L5("📅 Your next class: {c} – {t}\n{d}\nJoin from My classes: {site}/#learn\nYou will also get a reminder here 30 minutes before.", "📅 Aapki agli class: {c} – {t}\n{d}\nMy classes se join karein: {site}/#learn\n30 minute pehle yahin yaad dilaya jayega.", "📅 آپ کی اگلی کلاس: {c} – {t}\n{d}\nMy classes سے جوائن کریں: {site}/#learn\n30 منٹ پہلے یہیں یاد دلایا جائے گا۔", "📅 आपकी अगली क्लास: {c} – {t}\n{d}\nMy classes से जॉइन करें: {site}/#learn\n30 मिनट पहले यहीं याद दिलाया जाएगा।", "📅 حصتك القادمة: {c} – {t}\n{d}\nانضم من My classes: {site}/#learn\nسنذكّرك هنا قبلها بـ 30 دقيقة."),
+  nextT: L5("📅 Your next class: {c} – {t}\n{d}{z}", "📅 Aapki agli class: {c} – {t}\n{d}{z}", "📅 آپ کی اگلی کلاس: {c} – {t}\n{d}{z}", "📅 आपकी अगली क्लास: {c} – {t}\n{d}{z}", "📅 حصتك القادمة: {c} – {t}\n{d}{z}"),
+  noClass: L5("Your next class date is not announced yet. You will get a message here as soon as it is.", "Aapki agli class ki date abhi tay nahin hui. Tay hote hi yahin paigham milega.", "آپ کی اگلی کلاس کی تاریخ ابھی طے نہیں ہوئی۔ طے ہوتے ہی یہیں پیغام ملے گا۔", "आपकी अगली क्लास की तारीख़ अभी तय नहीं हुई। तय होते ही यहीं संदेश मिलेगा।", "لم يُحدد موعد حصتك القادمة بعد. ستصلك رسالة هنا فور تحديده."),
+  noClassT: L5("No upcoming class is scheduled yet. Add one in your teacher panel: {site}/#learn", "Abhi koi agli class tay nahin hai. Apne teacher panel mein class daalein: {site}/#learn", "ابھی کوئی اگلی کلاس طے نہیں۔ اپنے ٹیچر پینل میں کلاس شامل کریں: {site}/#learn", "अभी कोई अगली क्लास तय नहीं है। अपने टीचर पैनल में क्लास जोड़ें: {site}/#learn", "لا توجد حصة قادمة محددة. أضف حصة من لوحة المعلم: {site}/#learn"),
+  mine: L5("✅ Your open courses:\n{list}\n{code}Batch: {batch}\nReceipts and classes: {site}/#learn", "✅ Aapke khule hue courses:\n{list}\n{code}Batch: {batch}\nReceipts aur classes: {site}/#learn", "✅ آپ کے کھلے ہوئے کورسز:\n{list}\n{code}بیچ: {batch}\nرسیدیں اور کلاسز: {site}/#learn", "✅ आपके खुले हुए कोर्स:\n{list}\n{code}बैच: {batch}\nरसीदें और क्लास: {site}/#learn", "✅ دوراتك المفتوحة:\n{list}\n{code}الدفعة: {batch}\nالإيصالات والحصص: {site}/#learn"),
+  certYes: L5("🎓 Your certificate: {url}", "🎓 Aapka certificate: {url}", "🎓 آپ کا سرٹیفکیٹ: {url}", "🎓 आपका सर्टिफ़िकेट: {url}", "🎓 شهادتك: {url}"),
+  certNo: L5("Your certificate opens after you finish all classes, the 3 questions after each class and the weekly tests. Keep going! 💪", "Aapka certificate tab khulta hai jab saari classes, har class ke 3 sawal aur weekly tests mukammal ho jayein. Lage rahein! 💪", "آپ کا سرٹیفکیٹ تب کھلتا ہے جب ساری کلاسز، ہر کلاس کے 3 سوال اور ہفتہ وار ٹیسٹ مکمل ہو جائیں۔ لگے رہیں! 💪", "आपका सर्टिफ़िकेट तब खुलता है जब सारी क्लास, हर क्लास के 3 सवाल और वीकली टेस्ट पूरे हो जाएँ। लगे रहिए! 💪", "تُفتح شهادتك بعد إنهاء كل الحصص وأسئلتها الثلاثة والاختبارات الأسبوعية. واصل! 💪"),
+  attOk: L5("✅ Attendance marked: {c} – {t}. JazakAllah khair!", "✅ Hazri lag gayi: {c} – {t}. JazakAllah khair!", "✅ حاضری لگ گئی: {c} – {t}۔ جزاک اللہ خیر!", "✅ हाज़िरी लग गई: {c} – {t}। जज़ाकल्लाह ख़ैर!", "✅ تم تسجيل حضورك: {c} – {t}. جزاك الله خيراً!"),
+  attAlready: L5("✅ Your attendance for {c} – {t} was already marked. JazakAllah khair!", "✅ {c} – {t} ki hazri pehle hi lag chuki hai. JazakAllah khair!", "✅ {c} – {t} کی حاضری پہلے ہی لگ چکی ہے۔ جزاک اللہ خیر!", "✅ {c} – {t} की हाज़िरी पहले ही लग चुकी है। जज़ाकल्लाह ख़ैर!", "✅ تم تسجيل حضورك في {c} – {t} مسبقاً. جزاك الله خيراً!"),
+  attNone: L5("There is no class to mark right now. Attendance opens 20 minutes before your class and stays open for 20 hours.", "Abhi hazri lagane ke liye koi class nahin hai. Hazri class se 20 minute pehle khulti hai aur 20 ghante tak khuli rehti hai.", "ابھی حاضری لگانے کے لیے کوئی کلاس نہیں ہے۔ حاضری کلاس سے 20 منٹ پہلے کھلتی ہے اور 20 گھنٹے تک کھلی رہتی ہے۔", "अभी हाज़िरी लगाने के लिए कोई क्लास नहीं है। हाज़िरी क्लास से 20 मिनट पहले खुलती है और 20 घंटे तक खुली रहती है।", "لا توجد حصة لتسجيل الحضور الآن. يُفتح الحضور قبل الحصة بـ 20 دقيقة ويبقى مفتوحاً 20 ساعة."),
+  rateQ: L5("How was the class?\n1 – I understood well 😊\n2 – Some parts were difficult 😕\n3 – I missed this class", "Class kaisi rahi?\n1 – Achhi tarah samajh aaya 😊\n2 – Kuch hissa mushkil tha 😕\n3 – Yeh class miss ho gayi", "کلاس کیسی رہی؟\n1 – اچھی طرح سمجھ آیا 😊\n2 – کچھ حصہ مشکل تھا 😕\n3 – یہ کلاس مس ہو گئی", "क्लास कैसी रही?\n1 – अच्छी तरह समझ आया 😊\n2 – कुछ हिस्सा मुश्किल था 😕\n3 – यह क्लास मिस हो गई", "كيف كانت الحصة؟\n1 – فهمت جيداً 😊\n2 – بعض الأجزاء كانت صعبة 😕\n3 – فاتتني هذه الحصة"),
+  rateGood: L5("Masha Allah! 🌟 Keep it up. Don't forget the 3 questions and homework in My classes.", "Masha Allah! 🌟 Aise hi lage rahein. My classes mein 3 sawal aur homework na bhoolein.", "ماشاء اللہ! 🌟 ایسے ہی لگے رہیں۔ My classes میں 3 سوال اور ہوم ورک نہ بھولیں۔", "माशा अल्लाह! 🌟 ऐसे ही लगे रहिए। My classes में 3 सवाल और होमवर्क न भूलें।", "ما شاء الله! 🌟 واصل. لا تنسَ الأسئلة الثلاثة والواجب في My classes."),
+  rateHard: L5("No worry, that is normal. 🤲 Watch the class recording in My classes and ask your doubt in the app (Doubts) – your teacher has been told.", "Koi baat nahin, yeh normal hai. 🤲 My classes mein class ki recording dekhein aur app (Doubts) mein sawal poochein – teacher ko bata diya gaya hai.", "کوئی بات نہیں، یہ عام بات ہے۔ 🤲 My classes میں کلاس کی ریکارڈنگ دیکھیں اور ایپ (Doubts) میں سوال پوچھیں – ٹیچر کو بتا دیا گیا ہے۔", "कोई बात नहीं, यह आम बात है। 🤲 My classes में क्लास की रिकॉर्डिंग देखें और ऐप (Doubts) में सवाल पूछें – टीचर को बता दिया गया है।", "لا بأس، هذا طبيعي. 🤲 شاهد تسجيل الحصة في My classes واسأل في التطبيق (Doubts) – تم إبلاغ المعلم."),
+  rateMiss: L5("We missed you today. 🤍 Watch the recording in My classes and answer the 3 questions so your next class opens.", "Aaj aapki kami mehsoos hui. 🤍 My classes mein recording dekhein aur 3 sawal hal karein taake agli class khul jaye.", "آج آپ کی کمی محسوس ہوئی۔ 🤍 My classes میں ریکارڈنگ دیکھیں اور 3 سوال حل کریں تاکہ اگلی کلاس کھل جائے۔", "आज आपकी कमी महसूस हुई। 🤍 My classes में रिकॉर्डिंग देखें और 3 सवाल हल करें ताकि अगली क्लास खुल जाए।", "افتقدناك اليوم. 🤍 شاهد التسجيل في My classes وأجب عن الأسئلة الثلاثة ليُفتح درسك القادم."),
+  briefHdr: L5("📝 Class brief – {c}: {t}", "📝 Class ka khulasa – {c}: {t}", "📝 کلاس کا خلاصہ – {c}: {t}", "📝 क्लास का सार – {c}: {t}", "📝 ملخص الحصة – {c}: {t}"),
+  briefHw: L5("📚 Homework: {hw}", "📚 Homework: {hw}", "📚 ہوم ورک: {hw}", "📚 होमवर्क: {hw}", "📚 الواجب: {hw}"),
+  briefNone: L5("No class brief is ready yet. Your teacher sends it after class; you will also see everything in My classes: {site}/#learn", "Abhi class ka khulasa tayyar nahin. Teacher class ke baad bhejte hain; sab kuch My classes mein bhi milega: {site}/#learn", "ابھی کلاس کا خلاصہ تیار نہیں۔ استاد کلاس کے بعد بھیجتے ہیں؛ سب کچھ My classes میں بھی ملے گا: {site}/#learn", "अभी क्लास का सार तैयार नहीं। टीचर क्लास के बाद भेजते हैं; सब कुछ My classes में भी मिलेगा: {site}/#learn", "لم يجهز ملخص الحصة بعد. يرسله المعلم بعد الحصة، وستجد كل شيء في My classes: {site}/#learn"),
+  doubts: L5("❓ Open student doubts in {c}: {n}\nAnswer them in your panel → Student doubts: {site}/#learn", "❓ {c} mein students ke open sawal: {n}\nApne panel → Student doubts mein jawab dein: {site}/#learn", "❓ {c} میں طلبہ کے کھلے سوال: {n}\nاپنے پینل → Student doubts میں جواب دیں: {site}/#learn", "❓ {c} में स्टूडेंट्स के खुले सवाल: {n}\nअपने पैनल → Student doubts में जवाब दें: {site}/#learn", "❓ أسئلة الطلاب المفتوحة في {c}: {n}\nأجب من لوحتك ← Student doubts: {site}/#learn"),
+  doneOk: L5("✅ Class marked as done: {c} – {t}\n👥 Present: {p}/{n}\n❌ Absent: {abs}\n😕 Found it difficult: {hard}\n\nNow send a short class brief for your students (what you taught + homework). Just type it and send, or send 0 to skip.", "✅ Class khatam note ho gayi: {c} – {t}\n👥 Hazir: {p}/{n}\n❌ Ghair-hazir: {abs}\n😕 Mushkil laga: {hard}\n\nAb students ke liye chhota sa class khulasa bhejein (kya parhaya + homework). Bas likh kar bhej dein, ya chhodne ke liye 0 bhejein.", "✅ کلاس مکمل نوٹ ہو گئی: {c} – {t}\n👥 حاضر: {p}/{n}\n❌ غیر حاضر: {abs}\n😕 مشکل لگا: {hard}\n\nاب طلبہ کے لیے مختصر کلاس خلاصہ بھیجیں (کیا پڑھایا + ہوم ورک)۔ بس لکھ کر بھیج دیں، یا چھوڑنے کے لیے 0 بھیجیں۔", "✅ क्लास पूरी नोट हो गई: {c} – {t}\n👥 हाज़िर: {p}/{n}\n❌ ग़ैर-हाज़िर: {abs}\n😕 मुश्किल लगा: {hard}\n\nअब स्टूडेंट्स के लिए छोटा क्लास सार भेजें (क्या पढ़ाया + होमवर्क)। बस लिखकर भेज दें, या छोड़ने के लिए 0 भेजें।", "✅ تم تسجيل انتهاء الحصة: {c} – {t}\n👥 الحاضرون: {p}/{n}\n❌ الغائبون: {abs}\n😕 وجدوها صعبة: {hard}\n\nالآن أرسل ملخصاً قصيراً للطلاب (ما درّسته + الواجب). اكتبه وأرسله، أو أرسل 0 للتخطي."),
+  doneNone: L5("No class of yours was found in the last 24 hours. Add classes in your teacher panel: {site}/#learn", "Pichle 24 ghante mein aapki koi class nahin mili. Teacher panel mein class daalein: {site}/#learn", "پچھلے 24 گھنٹے میں آپ کی کوئی کلاس نہیں ملی۔ ٹیچر پینل میں کلاس شامل کریں: {site}/#learn", "पिछले 24 घंटे में आपकी कोई क्लास नहीं मिली। टीचर पैनल में क्लास जोड़ें: {site}/#learn", "لم نجد حصة لك خلال آخر 24 ساعة. أضف الحصص من لوحة المعلم: {site}/#learn"),
+  briefAsk: L5("Type your class brief now (what you taught + homework) and send it. Send 0 to cancel.", "Ab apna class khulasa likh kar bhejein (kya parhaya + homework). Rokne ke liye 0.", "اب اپنا کلاس خلاصہ لکھ کر بھیجیں (کیا پڑھایا + ہوم ورک)۔ رکنے کے لیے 0۔", "अब अपना क्लास सार लिखकर भेजें (क्या पढ़ाया + होमवर्क)। रोकने के लिए 0।", "اكتب ملخص الحصة الآن (ما درّسته + الواجب) وأرسله. أرسل 0 للإلغاء."),
+  briefSaved: L5("✅ Brief saved and sent to your students ({n}). JazakAllah khair!", "✅ Khulasa save ho gaya aur students ko bhej diya gaya ({n}). JazakAllah khair!", "✅ خلاصہ محفوظ ہو گیا اور طلبہ کو بھیج دیا گیا ({n})۔ جزاک اللہ خیر!", "✅ सार सेव हो गया और स्टूडेंट्स को भेज दिया गया ({n})। जज़ाकल्लाह ख़ैर!", "✅ تم حفظ الملخص وإرساله إلى الطلاب ({n}). جزاك الله خيراً!"),
+  ack: L5("👍 Done. See you in class, in sha Allah.", "👍 Theek hai. In sha Allah class mein milte hain.", "👍 ٹھیک ہے۔ ان شاء اللہ کلاس میں ملتے ہیں۔", "👍 ठीक है। इन शा अल्लाह क्लास में मिलते हैं।", "👍 تمام. نلتقي في الحصة إن شاء الله."),
+  nudge: L5("Assalamu Alaikum{name}! 🌙 Seats in the first batch of Quranic Science are filling up (only 100 per batch, first-batch discount till {enrol}).\nPick your course: {site}/#learn\nAny question? Reply {h} to talk to a person.", "Assalamu Alaikum{name}! 🌙 Quranic Science ke pehle batch ki seats bhar rahi hain (har batch mein sirf 100, pehle batch ka discount {enrol} tak).\nApna course chunein: {site}/#learn\nKoi sawal? Team se baat ke liye {h} bhejein.", "السلام علیکم{name}! 🌙 Quranic Science کے پہلے بیچ کی سیٹیں بھر رہی ہیں (ہر بیچ میں صرف 100، پہلے بیچ کی رعایت {enrol} تک)۔\nاپنا کورس چنیں: {site}/#learn\nکوئی سوال؟ ٹیم سے بات کے لیے {h} بھیجیں۔", "अस्सलामु अलैकुम{name}! 🌙 Quranic Science के पहले बैच की सीटें भर रही हैं (हर बैच में सिर्फ़ 100, पहले बैच की छूट {enrol} तक)।\nअपना कोर्स चुनें: {site}/#learn\nकोई सवाल? टीम से बात के लिए {h} भेजें।", "السلام عليكم{name}! 🌙 مقاعد الدفعة الأولى في Quranic Science تمتلئ (100 فقط لكل دفعة، وخصم الدفعة الأولى حتى {enrol}).\nاختر دورتك: {site}/#learn\nلديك سؤال؟ أرسل {h} للتحدث مع شخص."),
+  // ---- daily check-in messages sent by the cron ----
+  ciS: L5("{c}: {t}\nClass finished. Please tell us on WhatsApp – it marks your attendance and gives your class brief:\n👉 {link}\nOr reply here: 1 😊 understood · 2 😕 difficult · 3 ❌ missed", "{c}: {t}\nClass khatam. WhatsApp par batayein – hazri lag jayegi aur class ka khulasa milega:\n👉 {link}\nYa yahin jawab dein: 1 😊 samajh aaya · 2 😕 mushkil · 3 ❌ miss", "{c}: {t}\nکلاس ختم۔ واٹس ایپ پر بتائیں – حاضری لگ جائے گی اور کلاس کا خلاصہ ملے گا:\n👉 {link}\nیا یہیں جواب دیں: 1 😊 سمجھ آیا · 2 😕 مشکل · 3 ❌ مس", "{c}: {t}\nक्लास ख़त्म। व्हाट्सऐप पर बताएँ – हाज़िरी लग जाएगी और क्लास का सार मिलेगा:\n👉 {link}\nया यहीं जवाब दें: 1 😊 समझ आया · 2 😕 मुश्किल · 3 ❌ मिस", "{c}: {t}\nانتهت الحصة. أخبرنا عبر واتساب – يُسجَّل حضورك وتصلك الخلاصة:\n👉 {link}\nأو أجب هنا: 1 😊 فهمت · 2 😕 صعبة · 3 ❌ فاتتني"),
+  ciT: L5("{c}: {t}\nClass finished? Confirm on WhatsApp to see attendance and send a short class brief to your students:\n👉 {link}", "{c}: {t}\nClass khatam? WhatsApp par confirm karein, hazri dekhein aur students ko chhota khulasa bhejein:\n👉 {link}", "{c}: {t}\nکلاس ختم؟ واٹس ایپ پر تصدیق کریں، حاضری دیکھیں اور طلبہ کو مختصر خلاصہ بھیجیں:\n👉 {link}", "{c}: {t}\nक्लास ख़त्म? व्हाट्सऐप पर कन्फ़र्म करें, हाज़िरी देखें और स्टूडेंट्स को छोटा सार भेजें:\n👉 {link}", "{c}: {t}\nانتهت الحصة؟ أكّد عبر واتساب لترى الحضور وترسل ملخصاً قصيراً للطلاب:\n👉 {link}"),
+  ka: L5("⏰ Tomorrow's class: {c} – {t}\n{d}\nReply *OK* to keep your free WhatsApp reminders and attendance on 👍", "⏰ Kal ki class: {c} – {t}\n{d}\nFree WhatsApp reminders aur hazri chalu rakhne ke liye *OK* bhejein 👍", "⏰ کل کی کلاس: {c} – {t}\n{d}\nمفت واٹس ایپ ریمائنڈر اور حاضری جاری رکھنے کے لیے *OK* بھیجیں 👍", "⏰ कल की क्लास: {c} – {t}\n{d}\nमुफ़्त व्हाट्सऐप रिमाइंडर और हाज़िरी चालू रखने के लिए *OK* भेजें 👍", "⏰ حصة الغد: {c} – {t}\n{d}\nأرسل *OK* لإبقاء تذكيرات واتساب المجانية والحضور مفعّلة 👍"),
+  briefPush: L5("📝 Class brief from your teacher – {c}: {t}\n{b}", "📝 Teacher ka class khulasa – {c}: {t}\n{b}", "📝 استاد کا کلاس خلاصہ – {c}: {t}\n{b}", "📝 टीचर का क्लास सार – {c}: {t}\n{b}", "📝 ملخص المعلم – {c}: {t}\n{b}")
 };
+const ITEMS = {
+  courses: L5("Courses & fees", "Courses aur fees", "کورسز اور فیس", "कोर्स और फ़ीस", "الدورات والرسوم"),
+  join: L5("How to join", "Kaise join karein", "کیسے شامل ہوں", "कैसे जुड़ें", "كيف تنضم"),
+  seats: L5("Seats left", "Baqi seats", "باقی سیٹیں", "बची हुई सीटें", "المقاعد المتبقية"),
+  code: L5("I am a student / teacher (enter my code)", "Main student / teacher hoon (apna code dalein)", "میں طالب علم / استاد ہوں (اپنا کوڈ بھیجیں)", "मैं स्टूडेंट / टीचर हूँ (अपना कोड भेजें)", "أنا طالب / معلم (أرسل رمزي)"),
+  human: L5("Talk to a person", "Team se baat karein", "ٹیم سے بات کریں", "टीम से बात करें", "التحدث مع الفريق"),
+  owner: L5("Talk to the owner", "Owner se baat karein", "اونر سے بات کریں", "ओनर से बात करें", "التحدث مع المالك"),
+  lang: L5("Change language", "Zaban badlein", "زبان بدلیں", "भाषा बदलें", "تغيير اللغة"),
+  menu: L5("This menu", "Yeh menu", "یہ مینو", "यह मेन्यू", "هذه القائمة"),
+  next: L5("My next class", "Meri agli class", "میری اگلی کلاس", "मेरी अगली क्लास", "حصتي القادمة"),
+  att: L5("✅ Mark my attendance", "✅ Meri hazri lagayein", "✅ میری حاضری لگائیں", "✅ मेरी हाज़िरी लगाएँ", "✅ تسجيل حضوري"),
+  brief: L5("📝 Today's class brief & homework", "📝 Aaj ki class ka khulasa aur homework", "📝 آج کی کلاس کا خلاصہ اور ہوم ورک", "📝 आज की क्लास का सार और होमवर्क", "📝 ملخص حصة اليوم والواجب"),
+  mine: L5("My courses & fee status", "Mere courses aur fees", "میرے کورسز اور فیس", "मेरे कोर्स और फ़ीस", "دوراتي والرسوم"),
+  cert: L5("My certificate", "Mera certificate", "میرا سرٹیفکیٹ", "मेरा सर्टिफ़िकेट", "شهادتي"),
+  doubts: L5("Open student doubts", "Students ke open sawal", "طلبہ کے کھلے سوال", "स्टूडेंट्स के खुले सवाल", "أسئلة الطلاب المفتوحة"),
+  done: L5("✅ Class done – attendance report", "✅ Class khatam – hazri report", "✅ کلاس مکمل – حاضری رپورٹ", "✅ क्लास पूरी – हाज़िरी रिपोर्ट", "✅ انتهت الحصة – تقرير الحضور"),
+  sendbrief: L5("📝 Send class brief to students", "📝 Students ko class ka khulasa bhejein", "📝 طلبہ کو کلاس کا خلاصہ بھیجیں", "📝 स्टूडेंट्स को क्लास का सार भेजें", "📝 إرسال ملخص الحصة للطلاب")
+};
+const MENUS = { visitor: ["courses", "join", "seats", "code", "human", "lang"], student: ["next", "att", "brief", "mine", "cert", "human", "lang"], teacher: ["next", "doubts", "done", "sendbrief", "owner", "lang"] };
+const numOf = (role, key) => { if (key === "lang") return 8; const i = MENUS[role].filter(k => k !== "lang").indexOf(key); return i < 0 ? 0 : i + 1; };
+const keyOfNum = (role, n) => { if (+n === 8) return "lang"; const l = MENUS[role].filter(k => k !== "lang"); return l[+n - 1] || ""; };
+export const menuText = (role, lang) => tx(M.hdr, lang) + "\n" + MENUS[role].map(k => `${numOf(role, k)} – ${tx(ITEMS[k], lang)}`).join("\n") + `\n0 – ${tx(ITEMS.menu, lang)}`;
+const humanNum = role => numOf(role, role === "teacher" ? "owner" : "human");
+const SCODE = /\b([A-Z]{3}\d{3}[ME])(?:-([A-Z]{2,6}))?\b/i, TCODE = /\bT-[A-Z0-9]{3,8}-[A-Z0-9]{1,8}\b/i;
+const attKey = k => slugW(k.id + "-" + k.id);
+const isPresent = (u, k) => { const a = (((u.att || {})[k.course]) || {})[attKey(k)]; return !!(a && a.p !== false); };
+const clsTitle = k => (k.title && (k.title.en || k.title.ur)) || "Class " + (k.n || "");
+const hwText = k => { const h = k.hw; if (!h) return ""; if (typeof h === "string") return h.slice(0, 300); if (typeof h === "object") return String(h.en || h.text || h.ur || h.q || "").slice(0, 300); return ""; };
+const istClock = ms => new Date(ms + 330 * 60000).toISOString().slice(11, 16);
+
 export async function whoIs(fs, from, text) {
   let user = null;
   const id = (/\bID[:\s]*([A-Za-z0-9]{20,40})/.exec(text || "") || [])[1];
@@ -371,84 +484,292 @@ export async function whoIs(fs, from, text) {
   if (!user) { const l = last10(from); const a = await fs.query("users", [["waPhone", "EQUAL", digits(from)]], 2); user = a[0] || (await fs.query("users", [["phoneLast10", "EQUAL", l]], 2))[0] || null; }
   let teacher = null;
   if (user && user.email) teacher = await fs.get(`teachers/${String(user.email).toLowerCase()}`);
+  if (!teacher) { const ib = await fs.get(`waInbox/${digits(from)}`); if (ib && ib.tid) { teacher = await fs.get(`teachers/${ib.tid}`); if (teacher && !user) user = (await fs.query("users", [["email", "EQUAL", ib.tid]], 1))[0] || null; } }
   const paid = user ? Object.keys(user.access || {}).filter(k => user.access[k]) : [];
   return { user, teacher, paid, role: teacher ? "teacher" : paid.length ? "student" : "visitor" };
 }
 /* student code, open courses, fee receipts and app note – sent right in the chat (free reply) */
-async function detailsOf(fs, u, paid, site, nm) {
+async function detailsOf(fs, u, paid, site, nm, lang) {
   const rc = (await fs.query("receipts", [["uid", "EQUAL", u.id]], 20)).sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const cur = (c, a) => (String(c).toUpperCase() === "INR" ? "₹" : String(c).toUpperCase() === "USD" ? "$" : (c || "") + " ") + (+a || 0).toLocaleString("en-IN");
   if (!paid.length && !rc.length && !u.code) return "";
-  return "\n\n🎓 *Your details*" + (u.code ? `\nStudent code: *${u.code}*` : "") +
-    (paid.length ? `\nOpen courses:\n${paid.map(k => "• " + nm(k)).join("\n")}\nBatch: ${({ M: "Morning", E: "Evening" })[u.batch] || "-"}` : "") +
-    (rc.length ? `\n🧾 Fee receipt${rc.length > 1 ? "s" : ""}:\n${rc.slice(0, 5).map(r => `• ${r.courseName || nm(r.course)} – ${cur(r.currency, r.amount)}: ${site}/#receipt=${r.paymentId || r.id}`).join("\n")}` : "") +
-    (paid.length && u.code ? `\n📱 Your Quranic Science app is ready: download it from ${site}, log in with Google and enter your code ${u.code}.` : "");
+  return "\n\n" + tx(M.det, lang) + (u.code ? `\n${tx(M.detCode, lang)}: *${u.code}*` : "") +
+    (paid.length ? `\n${tx(M.detOpen, lang)}:\n${paid.map(k => "• " + nm(k)).join("\n")}\n${tx(M.detBatch, lang)}: ${u.batch === "M" ? tx(M.batchM, lang) : u.batch === "E" ? tx(M.batchE, lang) : "-"}` : "") +
+    (rc.length ? `\n${tx(M.detRec, lang)}:\n${rc.slice(0, 5).map(r => `• ${r.courseName || nm(r.course)} – ${cur(r.currency, r.amount)}: ${site}/#receipt=${r.paymentId || r.id}`).join("\n")}` : "") +
+    (paid.length && u.code ? "\n" + tx(M.detApp, lang, { site, code: u.code }) : "");
 }
 const fmtIST = ms => { const d = new Date(ms + 330 * 60000); return d.toISOString().slice(0, 10) + " " + d.toISOString().slice(11, 16) + " IST"; };
 async function nextClass(fs, courses, batch, now) {
-  const ist = ms => new Date(ms + 330 * 60000).toISOString().slice(0, 16).replace("T", " ");
   let best = null;
   for (const ck of courses) {
     const list = await fs.query("classes", [["course", "EQUAL", ck]], 200);
     for (const k of list) { const t = istMs(k.date); if (isNaN(t) || t < now - 3600000) continue; if (batch && k.batch && k.batch !== "ALL" && k.batch !== batch) continue; if (!best || t < best.t) best = { t, k }; }
   }
-  void ist; return best;
+  return best;
 }
+/* the class a person means right now: started within the last 20 h or starts within 3 h (nearest to now) */
+async function classNow(fs, courses, batch, now) {
+  let best = null;
+  for (const ck of courses) {
+    const list = await fs.query("classes", [["course", "EQUAL", ck]], 300);
+    for (const k of list) { const t = istMs(k.date); if (isNaN(t)) continue; if (batch && k.batch && k.batch !== "ALL" && k.batch !== batch) continue; const d = t - now; if (d > 3 * 3600e3 || d < -20 * 3600e3) continue; if (!best || Math.abs(d) < best.s) best = { k, t, s: Math.abs(d) }; }
+  }
+  return best;
+}
+async function lastClass(fs, courses, batch, now, hours = 36) {
+  let best = null;
+  for (const ck of courses) {
+    const list = await fs.query("classes", [["course", "EQUAL", ck]], 300);
+    for (const k of list) { const t = istMs(k.date); if (isNaN(t) || t > now || now - t > hours * 3600e3) continue; if (batch && k.batch && k.batch !== "ALL" && k.batch !== batch) continue; if (!best || t > best.t) best = { k, t }; }
+  }
+  return best;
+}
+export async function studentsOf(fs, k) { const us = await fs.query("users", [[`access.\`${k.course}\``, "EQUAL", true]], 1000); return us.filter(u => !(k.batch && k.batch !== "ALL" && u.batch && u.batch !== k.batch)); }
+async function markAttendance(fs, u, k, p, now, nm) {
+  const key = attKey(k);
+  await fs.merge(`users/${u.id}`, { att: { [k.course]: { [key]: { p, by: "whatsapp", t: now } } } });
+  if (p) await fs.merge(`attendance/${u.id}__${k.course}__${key}`, { uid: u.id, name: u.name || "", phone: u.phone || "", email: u.email || "", course: k.course, courseName: nm(k.course), classKey: key, classTitle: clsTitle(k), classDate: k.date || "", ts: now, via: "whatsapp" });
+}
+const briefOf = (k, lang, site, c) => {
+  const b = k.brief && k.brief.text ? String(k.brief.text).slice(0, 700) : "", hw = hwText(k);
+  if (!b && !hw) return "";
+  return tx(M.briefHdr, lang, { c, t: clsTitle(k) }) + (b ? "\n" + b : "") + (hw ? "\n" + tx(M.briefHw, lang, { hw }) : "");
+};
+
 export async function botReply(env, fs, from, text, who, prev, now = Date.now()) {
-  const site = env.SITE || "https://quranicscience.info", main = env.MAIN_WA || "919272527913";
+  const site = env.SITE || "https://quranicscience.info";
   const cfg = (await fs.get("config/payLinks")) || {}, names = cfg.names || {}, nm = k => names[k] || k;
-  const u = who.user || {}, name = (u.name || prev.name || "").split(" ")[0], t = String(text || "").trim().toLowerCase();
-  const human = `✅ Your message is noted. Our team will reply here within 24 hours (not instantly).\nMost answers are in the menu: send 0.\nآپ کا پیغام نوٹ ہو گیا ہے، 24 گھنٹے میں یہیں جواب ملے گا۔ مینو کے لیے 0 بھیجیں۔`;
-  const logHuman = async (why) => { try { await fs.add("activities", { uid: (who.user || {}).id || "", name: (who.user || {}).name || "", phone: digits(from), kind: why === "demo" ? "demo" : "support", title: why === "demo" ? "Free demo (WhatsApp)" : "Help request (WhatsApp)", message: String(text || "").slice(0, 300), status: why === "demo" ? "Demo requested" : "New", section: "learn", sectionName: "Learn with Us", ts: now }); } catch (e) {} return why === "demo" ? `✅ Your free demo request is noted. We will send the class link here and remind you 30 minutes before.\nآپ کی ڈیمو کلاس کی درخواست نوٹ ہو گئی ہے۔` : human; };
-  const first = !prev.welcomed || prev.role !== who.role;
-  /* TEMPORARY (until paid WhatsApp templates work): on "Hi" / first message, give the student code, open courses and fee receipts right here in the chat (free reply).
-     Turn off by setting config/flags.botReceipts = false. */
-  let info = "";
-  try {
-    const fl = (await fs.get("config/flags")) || {};
-    if (fl.botReceipts !== false && u.id && (first || /^(0|hi|hello|salam|assalam|menu|start|code|receipt)\b/.test(t))) info = await detailsOf(fs, u, who.paid, site, nm);
-  } catch (e) {}
-  /* not recognised by this WhatsApp number: the person can send "mobile number + name" they used on the website */
-  if (!u.id) {
-    const num = (String(text || "").match(/(?:\+?\d[\d\s-]{8,16}\d)/) || [""])[0].replace(/\D/g, ""), words = String(text || "").replace(/[\d+\-]/g, " ").trim().toLowerCase().split(/\s+/).filter(w => w.length > 1);
+  const bc = (await fs.get("config/batch")) || {};
+  const raw = String(text || "").trim(), t = normDigits(raw).toLowerCase().replace(/[.!؟?،,]+$/g, "").trim();
+  const u = who.user || {}, role = who.role, name0 = (u.name || (who.teacher && who.teacher.name) || prev.name || "").split(" ")[0];
+  const save = o => fs.merge(`waInbox/${from}`, o);
+  const dates = lg => ({ enrol: bc.enrolText || tx(BATCH_INFO.enrol, lg), start: bc.startText || tx(BATCH_INFO.start, lg) });
+  let lang = prev.lang || "";
+  const hN = r => String(humanNum(r || role));
+  const awOk = prev.await && now - (prev.awTs || 0) < 6 * 3600e3 ? String(prev.await) : "";
+  const logHuman = async (why, lg) => { try { await fs.add("activities", { uid: u.id || "", name: u.name || "", phone: digits(from), kind: why === "demo" ? "demo" : "support", title: why === "demo" ? "Free demo (WhatsApp)" : "Help request (WhatsApp)", message: raw.slice(0, 300), status: why === "demo" ? "Demo requested" : "New", section: "learn", sectionName: "Learn with Us", ts: now }); } catch (e) {} return tx(why === "demo" ? M.demo : M.human, lg); };
+
+  /* greeting by role (first time after the language, or "hi" / "menu") */
+  const greet = async (lg, first, w = who) => {
+    const r = w.role, nme = (w.user && w.user.name || (w.teacher && w.teacher.name) || prev.name || "").split(" ")[0], uu = w.user || {};
+    let info = "";
+    try { const fl = (await fs.get("config/flags")) || {}; if (fl.botReceipts !== false && uu.id && r !== "teacher") info = await detailsOf(fs, uu, w.paid, site, nm, lg); } catch (e) {}
+    let head;
+    if (r === "teacher") head = tx(M.teacherOn, lg, { name: nme || "Ustad" }) + (w.teacher && w.teacher.code ? "\n" + tx(M.teacherCode, lg, { code: w.teacher.code, site }) : "");
+    else if (r === "student") head = tx(M.studentOn, lg, { name: nme }) + (first ? "" : "") + info;
+    else head = tx(M.welcomeV, lg, Object.assign({ name: nme ? " " + nme : "" }, dates(lg)));
+    return head + "\n\n" + menuText(r, lg);
+  };
+
+  /* 1) language: asked once; changed later with 8 or a language word */
+  const wordLang = langByName(t);
+  if (wordLang && wordLang !== lang) { await save({ lang: wordLang, await: "", greeted: true }); return tx(M.saved, wordLang) + "\n\n" + await greet(wordLang, true); }
+  if (!lang || awOk === "lang") {
+    const pick = awOk === "lang" ? langByPick(t) : "";
+    if (pick) { await save({ lang: pick, await: "", greeted: true }); return tx(M.saved, pick) + "\n\n" + await greet(pick, true); }
+    await save({ await: "lang", awTs: now }); return LANG_MENU;
+  }
+  if (t === "8" || /^(language|lang|زبان|भाषा|zaban)$/.test(t)) { await save({ await: "lang", awTs: now }); return LANG_MENU; }
+
+  /* 2) waiting for something specific */
+  if (awOk === "code") {
+    if (t === "0") { await save({ await: "" }); return menuText(role, lang); }
+    const tr = prev.codeTry && prev.codeTry.d === fmtIST(now).slice(0, 10) ? prev.codeTry.n : 0;
+    if (tr >= 6) return tx(M.codeLock, lang, { h: hN("visitor") });
+    const isT = TCODE.exec(raw), isS = SCODE.exec(raw);
+    const bad = async () => { await save({ codeTry: { d: fmtIST(now).slice(0, 10), n: tr + 1 } }); return tx(M.codeBad, lang, { h: hN("visitor") }); };
+    if (isT) {
+      const code = isT[0].toUpperCase(), T = (await fs.query("teachers", [["code", "EQUAL", code]], 2))[0];
+      if (!T) return await bad();
+      const tu = (await fs.query("users", [["email", "EQUAL", String(T.id).toLowerCase()]], 1))[0] || null, ph = last10(T.phone || (tu && tu.phone) || "");
+      const okNum = (ph && ph === last10(from)) || (T.waPhone && digits(T.waPhone) === digits(from));
+      if (!okNum) { try { await fs.add("activities", { uid: tu ? tu.id : "", name: T.name || "", phone: digits(from), kind: "support", title: "Teacher code from another number (WhatsApp)", message: code, status: "New", section: "learn", sectionName: "Learn with Us", ts: now }); } catch (e) {} await save({ await: "" }); return tx(M.codeOther, lang); }
+      await save({ tid: String(T.id).toLowerCase(), await: "", greeted: true, role: "teacher" });
+      await fs.merge(`teachers/${String(T.id).toLowerCase()}`, { waPhone: digits(from), waOk: now });
+      if (tu) await fs.merge(`users/${tu.id}`, { waPhone: digits(from), waOk: now, waRole: "teacher" });
+      const w2 = { user: tu, teacher: T, paid: [], role: "teacher" };
+      return tx(M.linked, lang) + "\n\n" + await greet(lang, true, w2);
+    }
+    if (isS) {
+      const code = isS[1].toUpperCase(), found = (await fs.query("users", [["code", "EQUAL", code]], 2))[0];
+      if (!found) return await bad();
+      const same = last10(found.phone || "") === last10(from) || digits(found.waPhone || "") === digits(from);
+      const other = found.waPhone && digits(found.waPhone) !== digits(from) && last10(found.phone || "") !== last10(from);
+      if (other) { try { await fs.add("activities", { uid: found.id, name: found.name || "", phone: digits(from), kind: "support", title: "Student code from another number (WhatsApp)", message: code, status: "New", section: "learn", sectionName: "Learn with Us", ts: now }); } catch (e) {} await save({ await: "" }); return tx(M.codeOther, lang); }
+      if (!same) {
+        const rest = raw.replace(SCODE, " ").replace(/[^\p{L}\s]/gu, " ").toLowerCase().split(/\s+/).filter(w => w.length > 1), nn = String(found.name || "").toLowerCase().split(/\s+/);
+        if (!rest.some(w => nn.includes(w))) { await save({ awTs: now }); return tx(M.codeNeedName, lang); }
+      }
+      await fs.merge(`users/${found.id}`, { waPhone: digits(from), waOk: now });
+      const paid2 = Object.keys(found.access || {}).filter(k => found.access[k]), w2 = { user: found, teacher: null, paid: paid2, role: paid2.length ? "student" : "visitor" };
+      await save({ await: "", greeted: true, role: w2.role, uid: found.id });
+      return tx(M.linked, lang) + "\n\n" + await greet(lang, true, w2);
+    }
+    await save({ awTs: now }); return tx(M.askCode, lang);
+  }
+  if (awOk.startsWith("brief:") && role === "teacher") {
+    if (t === "0") { await save({ await: "" }); return menuText(role, lang); }
+    if (raw.length >= 3 && !/^(menu|hi|hello|start|done|lang|language|salam)$/.test(t) && !/^\d$/.test(t)) return await saveBrief(awOk.slice(6), raw.replace(/^brief[:\s-]*/i, ""));
+  }
+  if (awOk.startsWith("rate:") && role === "student" && /^[123]$/.test(t)) return await rate(awOk.slice(5), +t);
+  if (awOk && awOk !== "code") await save({ await: "" });
+
+  async function saveBrief(cid, bt) {
+    const k = await fs.get(`classes/${cid}`); if (!k) { await save({ await: "" }); return tx(M.doneNone, lang, { site }); }
+    const by = (who.teacher && who.teacher.name) || name0 || "";
+    await fs.merge(`classes/${cid}`, { brief: { text: bt.slice(0, 900), by, t: now } }); await save({ await: "" });
+    let n = 0; const studs = await studentsOf(fs, Object.assign({ id: cid }, k));
+    for (const s of studs) {
+      const slang = ((await fs.get(`waInbox/${waNumber(s.waPhone || s.phone)}`)) || {}).lang || "en";
+      const r = await notify(env, fs, s, { title: "Class brief ✓", body: tx(M.briefPush, slang, { c: nm(k.course), t: clsTitle(k), b: bt.slice(0, 500) }), url: site + "/#learn", tag: "brief-" + cid, course: k.course, paid: false }, now).catch(() => ({ via: "failed" }));
+      if (r.via !== "none" && r.via !== "failed") n++;
+    }
+    return tx(M.briefSaved, lang, { n });
+  }
+  async function rate(cid, r) {
+    const k = await fs.get(`classes/${cid}`); await save({ await: "" });
+    if (!k || !u.id) return menuText(role, lang);
+    await fs.merge(`users/${u.id}`, { waCin: { [attKey(Object.assign({ id: cid }, k))]: { r: r === 1 ? "ok" : r === 2 ? "hard" : "miss", t: now, c: k.course } } });
+    if (r === 3) { if (!isPresent(u, Object.assign({ id: cid }, k))) await markAttendance(fs, u, Object.assign({ id: cid }, k), false, now, nm); return tx(M.rateMiss, lang); }
+    return tx(r === 1 ? M.rateGood : M.rateHard, lang);
+  }
+
+  /* 3) menu number or keyword */
+  const n = (/^\d$/.exec(t) || [""])[0];
+  let act = n === "0" ? "menu" : n ? keyOfNum(role, n) : "";
+  const kw = (re) => re.test(t);
+  if (!act) {
+    if (kw(/^(hi|hello|salam|salaam|assalam.*|السلام.*|سلام|नमस्ते|अस्सलाम.*|menu|start|مینو|मेन्यू|قائمة)$/)) act = "menu";
+    else if (role === "student" && kw(/^(hazir|haazir|hazri|present|حاضر|حاضری|हाज़िर|हाजिर|हाज़िरी|حضور|attendance|mark)(?=\s|$)/)) act = "att";
+    else if (role === "student" && kw(/^(mushkil|مشکل|मुश्किल|difficult)(?=\s|$)/)) act = "att-hard";
+    else if (role === "student" && kw(/^(miss|absent|ghair|غیر حاضر|मिस|غائب)(?=\s|$)/)) act = "att-miss";
+    else if (role === "student" && kw(/^(brief|khulasa|homework|hw)(?=\s|$)/)) act = "brief";
+    else if (role === "teacher" && kw(/^(done|khatam|ختم|खत्म|class done)(?=\s|$)/)) act = "done";
+    else if (role === "teacher" && kw(/^brief\b/) && raw.replace(/^brief[:\s-]*/i, "").length >= 3) act = "brief-inline";
+    else if (kw(/^(ok|okay|👍|ji|جی|haan|han|yes|theek|ٹھیک|ठीक|نعم|تمام)$/) && role !== "visitor") act = "ack";
+    else if (/demo|trial|free class/.test(t) && role === "visitor") act = "demo";
+  }
+  if (act === "menu") return await greet(lang, false);
+  if (act === "lang") { await save({ await: "lang", awTs: now }); return LANG_MENU; }
+  const H = hN();
+  if (act === "human" || act === "owner") return await logHuman("", lang);
+  if (act === "demo") return await logHuman("demo", lang);
+  if (act === "ack") { const b = role === "student" ? await nextClass(fs, who.paid, u.batch, now) : who.teacher ? await nextClass(fs, [who.teacher.course], who.teacher.batch, now) : null; return tx(M.ack, lang) + (b ? "\n" + fmtIST(b.t) : ""); }
+
+  if (role === "visitor") {
+    if (act === "courses") return tx(M.courses, lang, { site });
+    if (act === "join") return tx(M.join, lang, { site });
+    if (act === "seats") { const s = await fs.get("voice/seats"); const c = (s && s.counts) || s || {}; const cap = +(s && s.cap) || 100; const lines = Object.entries(c).filter(([k, v]) => v && typeof v === "object").slice(0, 8).map(([k, v]) => tx(M.seatsL, lang, { c: nm(k), m: Math.max(0, cap - (v.M || 0)), e: Math.max(0, cap - (v.E || 0)) })); return `${tx(M.seatsH, lang)}\n${lines.join("\n") || site + "/#learn"}\n\n${tx(M.seatsF, lang, { site })}`; }
+    if (act === "code") { await save({ await: "code", awTs: now }); return tx(M.askCode, lang); }
+    /* a code typed without choosing 4 first */
+    if (SCODE.test(raw) && raw.replace(SCODE, "").trim().length < 40 || TCODE.test(raw)) { await save({ await: "code", awTs: now }); return await botReply(env, fs, from, raw, who, Object.assign({}, prev, { await: "code", awTs: now }), now); }
+    /* old way: mobile number + name */
+    const num = (raw.match(/(?:\+?\d[\d\s-]{8,16}\d)/) || [""])[0].replace(/\D/g, ""), words = raw.replace(/[\d+\-]/g, " ").trim().toLowerCase().split(/\s+/).filter(w => w.length > 1);
     if (num.length >= 10 && words.length) {
       const found = (await fs.query("users", [["phoneLast10", "EQUAL", num.slice(-10)]], 5)).find(x => { const nn = String(x.name || "").toLowerCase(); return words.some(w => nn.split(/\s+/).includes(w)); });
-      if (found) {
-        await fs.merge(`users/${found.id}`, { waPhone: digits(from), waOk: now });
-        const paid2 = Object.keys(found.access || {}).filter(k => found.access[k]);
-        return `Assalamu Alaikum ${(found.name || "").split(" ")[0]}! ✅ We found your Quranic Science account and linked this WhatsApp number to it.${await detailsOf(fs, found, paid2, site, nm)}\n\n${paid2.length ? BOT_MENU.student : BOT_MENU.visitor}`;
-      }
-      return `Sorry, we could not find an account with this mobile number and name.\nPlease log in at ${site}, complete your profile with this mobile number, then send your number and name here again (example: 9876543210 Ahmed).\n\n${BOT_MENU.visitor}`;
+      if (found) { await fs.merge(`users/${found.id}`, { waPhone: digits(from), waOk: now }); const paid2 = Object.keys(found.access || {}).filter(k => found.access[k]); return tx(M.linked, lang) + "\n\n" + await greet(lang, true, { user: found, teacher: null, paid: paid2, role: paid2.length ? "student" : "visitor" }); }
+      return tx(M.codeBad, lang, { h: H });
     }
+    return tx(M.fallback, lang, { h: H }) + "\n\n" + menuText(role, lang);
   }
-  if (first || /^(0|hi|hello|salam|assalam|menu|start)\b/.test(t) || /hi qs/.test(t)) {
-    if (who.role === "teacher") return `Assalamu Alaikum ${name || "Ustad"}! ✅ Teacher alerts are ON for Quranic Science.\nYou will get here: new student doubts and a reminder 30 minutes before your class.${who.teacher && who.teacher.code ? `\nYour teacher code: *${who.teacher.code}*\n📱 Your teacher app is ready: download it from ${site}, log in with the same email and enter your teacher code.` : ""}\n\n${BOT_MENU.teacher}\nٹیچر الرٹس شروع ہو گئے ہیں۔`;
-    if (who.role === "student") return `Assalamu Alaikum ${name}! ✅ WhatsApp alerts are ON.\nYou will get here: class reminders (30 min before), fee receipt, your teacher's answers and your certificate. 📧 You also get all of these by email.${info || (u.code ? "\nYour student code: " + u.code : "")}\n\n🌐 Language: send *EN* English · *UR* اردو · *HI* हिन्दी · *AR* العربية\n\n${BOT_MENU.student}\nآپ کے الرٹس شروع ہو گئے ہیں۔`;
-    return `Assalamu Alaikum${name ? " " + name : ""}! Welcome to Quranic Science 🌙\nLive Zoom courses with recordings: Tajweed, Arabic Speaking, AI Masterclass, Video Editing, Content Creation and more.\nFirst batch: enrolment till 30 November, classes from 1 December. Only 100 seats per batch.${info || (u.id ? "" : "\n\n✅ Already logged in on our website or paid the fee? Send your mobile number and name (example: 9876543210 Ahmed) – we will send your student code and receipt here.")}\n\n🌐 Language: send *EN* English · *UR* اردو · *HI* हिन्दी · *AR* العربية\n\n${BOT_MENU.visitor}\nخوش آمدید! نمبر لکھ کر جواب دیں۔`;
-  }
-  const n = (/^\d/.exec(t) || [""])[0];
-  if (who.role === "visitor") {
-    if (n === "1" || /course|fee|price/.test(t)) return `📚 Courses & fees (first batch prices):\n${site}/#learn\nEach course shows its fee, duration, timings and an Enroll button.\n\n${BOT_MENU.visitor}`;
-    if (n === "2" || /join|enrol|admission/.test(t)) return `How to join:\n1) Log in at ${site} (Google or mobile)\n2) Open Courses, pick a course and your batch (morning/evening)\n3) Tap Enroll and pay\n4) Your classes open automatically after payment (a few minutes) and your student code and receipt come here.\n\n${BOT_MENU.visitor}`;
-    if (n === "3" || /seat/.test(t)) { const s = await fs.get("voice/seats"); const c = (s && s.counts) || s || {}; const cap = +(s && s.cap) || 100; const lines = Object.entries(c).filter(([k, v]) => v && typeof v === "object").slice(0, 8).map(([k, v]) => `• ${nm(k)}: morning ${Math.max(0, cap - (v.M || 0))}, evening ${Math.max(0, cap - (v.E || 0))} seats left`); return `🪑 Seats left (100 per batch):\n${lines.join("\n") || "See " + site + "/#learn"}\n\nSeats fill fast – lock yours at ${site}/#learn\n\n${BOT_MENU.visitor}`; }
-    if (n === "4") return await logHuman();
-    if (/demo|trial|free class/.test(t)) return await logHuman("demo");
-    return `This is an automatic number. Please pick a number from the menu; for anything else send 4 and our team will reply within 24 hours.\n\n${BOT_MENU.visitor}`;
-  }
-  if (who.role === "teacher") {
+  if (role === "teacher") {
     const T = who.teacher;
-    if (n === "1" || /class/.test(t)) { const b = await nextClass(fs, [T.course], T.batch, now); return b ? `📅 Your next class: ${nm(T.course)} – ${(b.k.title && (b.k.title.en || b.k.title.ur)) || "Class " + (b.k.n || "")}\n${fmtIST(istMs(b.k.date))}${b.k.zoom ? "\nZoom: " + b.k.zoom : ""}` : `No upcoming class is scheduled yet. Add one in your teacher panel: ${site}/#learn`; }
-    if (n === "2" || /doubt/.test(t)) { const d = (await fs.query("doubts", [["course", "EQUAL", T.course]], 200)).filter(x => x.status === "open"); return `❓ Open student doubts in ${nm(T.course)}: ${d.length}\nAnswer them in your panel → Student doubts: ${site}/#learn`; }
-    if (n === "4") return await logHuman();
-    return `This is an automatic number. ${BOT_MENU.teacher}`;
+    if (act === "next") { const b = await nextClass(fs, [T.course], T.batch, now); return b ? tx(M.nextT, lang, { c: nm(T.course), t: clsTitle(b.k), d: fmtIST(b.t), z: b.k.zoom ? "\nZoom: " + b.k.zoom : "" }) : tx(M.noClassT, lang, { site }); }
+    if (act === "doubts") { const d = (await fs.query("doubts", [["course", "EQUAL", T.course]], 200)).filter(x => x.status === "open"); return tx(M.doubts, lang, { c: nm(T.course), n: d.length, site }); }
+    if (act === "done" || act === "sendbrief" || act === "brief-inline") {
+      const hit = await lastClassOrNow(fs, T, now);
+      if (!hit) return tx(M.doneNone, lang, { site });
+      if (act === "brief-inline") return await saveBrief(hit.k.id, raw.replace(/^brief[:\s-]*/i, ""));
+      if (act === "sendbrief") { await save({ await: "brief:" + hit.k.id, awTs: now }); return tx(M.briefAsk, lang); }
+      const studs = await studentsOf(fs, hit.k), present = studs.filter(s => isPresent(s, hit.k)), absent = studs.filter(s => !isPresent(s, hit.k));
+      const hard = studs.filter(s => (((s.waCin || {})[attKey(hit.k)]) || {}).r === "hard").length;
+      await fs.merge(`classes/${hit.k.id}`, { held: { t: now, by: "whatsapp", p: present.length, n: studs.length } });
+      await save({ await: "brief:" + hit.k.id, awTs: now });
+      return tx(M.doneOk, lang, { c: nm(T.course), t: clsTitle(hit.k), p: present.length, n: studs.length, abs: absent.slice(0, 10).map(s => String(s.name || "?").split(" ")[0]).join(", ") + (absent.length > 10 ? " +" + (absent.length - 10) : "") || "-", hard });
+    }
+    return tx(M.fallback, lang, { h: H }) + "\n\n" + menuText(role, lang);
   }
   /* student */
-  if (n === "1" || /class|zoom/.test(t)) { const b = await nextClass(fs, who.paid, u.batch, now); return b ? `📅 Your next class: ${nm(b.k.course)} – ${(b.k.title && (b.k.title.en || b.k.title.ur)) || "Class " + (b.k.n || "")}\n${fmtIST(istMs(b.k.date))}\nJoin from My classes: ${site}/#learn\nYou will also get a reminder here 30 minutes before.` : `Your next class date is not announced yet. You will get a message here as soon as it is.`; }
-  if (info && /receipt|code/.test(t)) return `Assalamu Alaikum ${name}!${info}\n\n${BOT_MENU.student}`;
-  if (n === "2" || /fee|course|paid|payment/.test(t)) return `✅ Your open courses:\n${who.paid.map(k => "• " + nm(k)).join("\n")}${u.code ? "\nStudent code: " + u.code : ""}\nBatch: ${({ M: "Morning", E: "Evening" })[u.batch] || "-"}\nReceipts and classes: ${site}/#learn`;
-  if (n === "3" || /certif/.test(t)) { const c = (await fs.query("certificates", [["uid", "EQUAL", u.id]], 10))[0]; return c ? `🎓 Your certificate: ${site}/#verify=${c.id}` : `Your certificate opens after you finish all classes, the 3 questions after each class and the weekly tests. Keep going! 💪`; }
-  if (n === "4") return await logHuman();
-  return `This is an automatic number. Please pick a number from the menu; for anything else send 4 and our team will reply within 24 hours.\n\n${BOT_MENU.student}`;
+  if (act === "next") { const b = await nextClass(fs, who.paid, u.batch, now); return b ? tx(M.next, lang, { c: nm(b.k.course), t: clsTitle(b.k), d: fmtIST(b.t), site }) : tx(M.noClass, lang); }
+  if (act === "att" || act === "att-hard" || act === "att-miss") {
+    const hit = await classNow(fs, who.paid, u.batch, now);
+    if (!hit || hit.t - now > 20 * 60000) return tx(M.attNone, lang);
+    const c = nm(hit.k.course);
+    if (act === "att-miss") return await rate(hit.k.id, 3);
+    const had = isPresent(u, hit.k);
+    if (!had) await markAttendance(fs, u, hit.k, true, now, nm);
+    if (act === "att-hard") { await rate(hit.k.id, 2); return tx(M.attOk, lang, { c, t: clsTitle(hit.k) }) + "\n\n" + tx(M.rateHard, lang); }
+    const b = briefOf(hit.k, lang, site, c);
+    if (had) return tx(M.attAlready, lang, { c, t: clsTitle(hit.k) }) + (b ? "\n\n" + b : "");
+    await save({ await: "rate:" + hit.k.id, awTs: now });
+    return tx(M.attOk, lang, { c, t: clsTitle(hit.k) }) + (b ? "\n\n" + b : "") + "\n\n" + tx(M.rateQ, lang);
+  }
+  if (act === "brief") {
+    const hit = await lastClass(fs, who.paid, u.batch, now);
+    const b = hit ? briefOf(hit.k, lang, site, nm(hit.k.course)) : "";
+    return b || tx(M.briefNone, lang, { site });
+  }
+  if (act === "mine") return tx(M.mine, lang, { list: who.paid.map(k => "• " + nm(k)).join("\n"), code: u.code ? `${tx(M.detCode, lang)}: ${u.code}\n` : "", batch: u.batch === "M" ? tx(M.batchM, lang) : u.batch === "E" ? tx(M.batchE, lang) : "-", site });
+  if (act === "cert") { const c = (await fs.query("certificates", [["uid", "EQUAL", u.id]], 10))[0]; return c ? tx(M.certYes, lang, { url: `${site}/#verify=${c.id}` }) : tx(M.certNo, lang); }
+  return tx(M.fallback, lang, { h: H }) + "\n\n" + menuText(role, lang);
+}
+async function lastClassOrNow(fs, T, now) {
+  const h = await classNow(fs, [T.course], T.batch, now); if (h && h.t - now <= 3600e3) return h;
+  return await lastClass(fs, [T.course], T.batch, now, 24);
+}
+
+/* ---------- daily 24-hour touch: after-class check-in, tomorrow's class, owner digest (all free: app alert or text inside the 24 h window) ---------- */
+const botNum = env => env.BOT_WA || "917822831751";
+export const waLink = (env, w) => `https://wa.me/${botNum(env)}?text=${encodeURIComponent(w)}`;
+async function langOfUser(fs, u) { const ph = waNumber(u.waPhone || u.phone); const ib = ph ? await fs.get(`waInbox/${ph}`) : null; return (ib && ib.lang) || "ro"; }
+export function nudgeText(env, v) {
+  const lg = v.lang || "ro", site = env.SITE || "https://quranicscience.info";
+  return tx(M.nudge, lg, Object.assign({ name: v.name ? " " + String(v.name).split(" ")[0] : "", site, h: humanNum("visitor") }, { enrol: tx(BATCH_INFO.enrol, lg), start: tx(BATCH_INFO.start, lg) }));
+}
+export async function waDaily(env, fs, now, fetchImpl, out, names, site) {
+  const ist = ms => new Date(ms + 330 * 60000).toISOString().slice(0, 16).replace("T", " ");
+  const nmk = k => names[k] || k, hIST = new Date(now + 330 * 60000).getUTCHours(), today = ist(now).slice(0, 10), tom = ist(now + 864e5).slice(0, 10);
+  const dl = (await fs.get("config/waDaily")) || {};
+  /* A) 65 minutes to 6 hours after a class started: ask students (attendance + how was it) and the teacher (DONE + class brief) */
+  const doneC = await fs.query("classes", [["date", "GREATER_THAN_OR_EQUAL", ist(now - 6 * 3600e3)], ["date", "LESS_THAN_OR_EQUAL", ist(now - 65 * 60e3)]], 200);
+  for (const k of doneC) {
+    if (k.ci || hIST < 6 || hIST >= 23 || isNaN(istMs(k.date))) continue;
+    await fs.merge(`classes/${k.id}`, { ci: { at: now } });
+    const studs = await studentsOf(fs, k); let n = 0;
+    for (const u of studs) {
+      const lg = await langOfUser(fs, u), body = tx(M.ciS, lg, { c: nmk(k.course), t: clsTitle(k), link: "" }).replace(/\n👉[^\n]*/, "");
+      const r = await notify(env, fs, u, { title: `${nmk(k.course)} ✓`, body, url: waLink(env, "HAZIR"), tag: "ci-" + k.id, course: k.course, paid: false }, now, fetchImpl).catch(() => ({ via: "failed" }));
+      out.via[r.via] = (out.via[r.via] || 0) + 1; if (r.via !== "none" && r.via !== "failed") n++;
+    }
+    const ts = await fs.query("teachers", [["course", "EQUAL", k.course]], 10);
+    for (const T of ts) {
+      if (k.batch && k.batch !== "ALL" && T.batch && T.batch !== k.batch && T.batch !== "ALL") continue;
+      const tu = (await fs.query("users", [["email", "EQUAL", String(T.id).toLowerCase()]], 1))[0] || {}, lg = await langOfUser(fs, Object.assign({ phone: T.phone, waPhone: T.waPhone || "" }, tu));
+      const body = tx(M.ciT, lg, { c: nmk(k.course), t: clsTitle(k), link: "" }).replace(/\n👉[^\n]*/, "");
+      await notify(env, fs, Object.assign({ phone: T.phone, waPhone: T.waPhone || "" }, tu), { title: `${nmk(k.course)} ✓`, body, url: waLink(env, "DONE"), tag: "ci-" + k.id, course: k.course, paid: false }, now, fetchImpl).catch(() => {});
+    }
+    await fs.merge(`classes/${k.id}`, { ci: { at: now, n } }); out.checkin = (out.checkin || 0) + n;
+  }
+  /* B) 7–10 pm India: tomorrow's class as a free WhatsApp text to students whose 24 h window is open (their reply keeps it open) */
+  if (hIST >= 19 && hIST < 22 && dl.ka !== today) {
+    await fs.merge("config/waDaily", { ka: today });
+    const ks = await fs.query("classes", [["date", "GREATER_THAN_OR_EQUAL", tom + " 00:00"], ["date", "LESS_THAN_OR_EQUAL", tom + " 23:59"]], 200);
+    for (const k of ks) for (const u of await studentsOf(fs, k)) {
+      const ph = waNumber(u.waPhone || u.phone); if (!ph || !env.WA_TOKEN) continue;
+      const ib = await fs.get(`waInbox/${ph}`); if (!ib || now - (ib.ts || 0) > 23 * 3600e3 || !ib.lang) continue;
+      const when = ist(istMs(k.date)).slice(11, 16) + " IST";
+      const r = await sendWAText(env, ph, tx(M.ka, ib.lang, { c: nmk(k.course), t: clsTitle(k), d: tom + " " + when }), fetchImpl);
+      if (r.ok) out.tomorrow = (out.tomorrow || 0) + 1;
+    }
+  }
+  /* C) about 9:30 pm India: owner digest of today's classes (attendance) */
+  if (hIST >= 21 && hIST < 23 && dl.dg !== today) {
+    await fs.merge("config/waDaily", { dg: today });
+    const ks = await fs.query("classes", [["date", "GREATER_THAN_OR_EQUAL", today + " 00:00"], ["date", "LESS_THAN_OR_EQUAL", today + " 23:59"]], 200), lines = [];
+    for (const k of ks) { const studs = await studentsOf(fs, k), p = studs.filter(s => isPresent(s, k)).length; lines.push(`• ${nmk(k.course)} – ${clsTitle(k)}: ${p}/${studs.length} present${k.brief ? " · brief ✓" : " · brief –"}`); }
+    if (lines.length) await ownerAlert(env, fs, { kind: "info", title: "📊 Today's classes", body: lines.join("\n").slice(0, 900) }, now, fetchImpl).catch(() => {});
+    out.digest = lines.length;
+  }
 }
 
 /* translate a bot reply line by line; lines with links stay as they are (free Google translate, original if it fails) */
@@ -555,7 +876,7 @@ export async function runCron(env, fs, now = Date.now(), fetchImpl = fetch) {
       const qz = (((u.prog || {})[k.course]) || {}).qz || {};
       const locked = prevs.some(c => (!c.batch || c.batch === "ALL" || !u.batch || c.batch === u.batch) && !(qz[c.id] && qz[c.id].ok));
       const link = locked ? site + "/#learn" : (k.zoom || site + "/#learn");
-      const body = locked ? `${names[k.course] || k.course}: ${title}. First answer the 3 questions of your previous class in My classes – then the Join button opens.` : `${names[k.course] || k.course}: ${title}. 1 hour class, first 15 minutes Q&A. Tap to join.`;
+      const body = locked ? `${names[k.course] || k.course}: ${title}. First answer the 3 questions of your previous class in My classes – then the Join button opens.` : `${names[k.course] || k.course}: ${title}. 1 hour class, first 15 minutes Q&A. Tap to join.\nAfter class send HAZIR here: ${waLink(env, "HAZIR")}`;
       const r = await notify(env, fs, u, { title: `Class in 30 minutes · ${when} IST`, body, url: link, tag: "class-" + k.id, course: k.course, paid: env.WA_PAID_REMINDERS === "on", template: "class_reminder", params: [u.name || "Student", names[k.course] || k.course, locked ? title + " (answer the 3 questions of your previous class first)" : title, when + " IST", link] }, now, fetchImpl);
       if (locked) out.lockedReminders = (out.lockedReminders || 0) + 1;
       out.via[r.via] = (out.via[r.via] || 0) + 1; if (r.via !== "none" && r.via !== "failed" && r.via !== "limit-reached") n++; else if (r.via === "failed") out.errors.push(`${u.id}: ${r.error}`);
@@ -633,14 +954,14 @@ Answer in Student doubts.`, url: site + "/#learn", tag: "tdoubt-" + d.id, paid: 
       const vs = await fs.query("waInbox", [["role", "EQUAL", "visitor"]], 300);
       for (const v of vs) {
         const age = now - (v.ts || 0); if (v.nudged || age < 6 * 3600000 || age > 20 * 3600000) continue;
-        const r = await sendWAText(env, v.id, `Assalamu Alaikum${v.name ? " " + v.name.split(" ")[0] : ""}! 🌙 Seats in the first batch of Quranic Science are filling up (only 100 per batch, first-batch discount till 30 November).
-Pick your course: ${site}/#learn
-Any question? Reply 4 to talk to a person.`, fetchImpl);
+        const r = await sendWAText(env, v.id, nudgeText(env, v), fetchImpl);
         await fs.merge(`waInbox/${v.id}`, { nudged: now, nudgeOk: !!r.ok });
         out.nudged = (out.nudged || 0) + (r.ok ? 1 : 0);
       }
     }
   } catch (e) { out.errors.push("visitor nudge: " + String(e.message || e).slice(0, 120)); }
+  /* 3e) 24-hour touch: after-class check-in for students and teachers, tomorrow's class, owner digest */
+  try { await waDaily(env, fs, now, fetchImpl, out, names, site); } catch (e) { out.errors.push("waDaily: " + String(e.message || e).slice(0, 120)); }
   /* 4) daily backup at about 2 am India time, kept 14 days in Cloudflare KV (free) */
   const istNow = new Date(now + 330 * 60000);
   if (env.BACKUP && istNow.getUTCHours() === 2 && istNow.getUTCMinutes() < 15) {
@@ -1417,7 +1738,7 @@ const AI_FULL = { tajweed: ["ai-tajweed-full", "ai-combo-full"], arabic: ["ai-ar
    - certificate stays blocked while any part is unpaid (users.instOpen, written only by this worker). */
 export const INST_PRICE = { "all-in-one-creator-course": [13999, 175], "aio-ai-film-combo": [19598, 242], "video-editing-course": [5989, 74], "tajweed-arabic-combo": [5999, 75], "arabic-speaking-class": [6000, 73], "tajweed-class": [2100, 26] };
 export const INST_DAYS = { "all-in-one-creator-course": 60, "aio-ai-film-combo": 60, "video-editing-course": 35, "tajweed-arabic-combo": 90, "arabic-speaking-class": 90, "tajweed-class": 90 };
-export const INST_UNTIL = { "aio-ai-film-combo": Date.parse("2026-11-30T23:59:59+05:30") };
+export const INST_UNTIL = { "aio-ai-film-combo": Date.parse("2026-12-31T23:59:59+05:30") };
 const INST_GRACE_DAYS = 3, INST_KEY_EDU = "rzp_live_T0gLWMysmFYxrJ";
 export function instPlan(course, cur, cfg = {}, now = Date.now()) {
   const c = String(cur || "INR").toUpperCase(), pr = ((cfg.price || {})[course]) || INST_PRICE[course], days = INST_DAYS[course];
@@ -1719,14 +2040,7 @@ export default {
           const rec = { ts: now, name: ((c.value.contacts || [])[0] || {}).profile?.name || prev.name || "", role: who.role, uid: who.user ? who.user.id : (prev.uid || "") };
           await fs.merge(`waInbox/${from}`, rec);
           if (who.user) await fs.merge(`users/${who.user.id}`, { waPhone: from, waOk: now, waRole: who.role });
-          /* language choice: EN / UR / HI / AR – every bot reply then comes in that language */
-          const lc = (/^\s*(en|english|ur|urdu|اردو|hi|hindi|हिन्दी|हिंदी|ar|arabic|عربي|العربية)\s*$/i.exec(text) || [])[1];
-          const LG = { en: "en", english: "en", ur: "ur", urdu: "ur", "اردو": "ur", hi: "hi", hindi: "hi", "हिन्दी": "hi", "हिंदी": "hi", ar: "ar", arabic: "ar", "عربي": "ar", "العربية": "ar" };
-          const lang = lc ? LG[lc.toLowerCase()] || LG[lc] : (prev.lang || "");
-          if (lc) await fs.merge(`waInbox/${from}`, { lang });
-          let reply = await botReply(env, fs, from, lc ? "menu" : text, who, Object.assign({}, prev, lc ? { welcomed: true, role: who.role } : {}), now).catch(() => "");
-          if (lc && reply) reply = "✅ Language saved.\n\n" + reply;
-          if (reply && lang && lang !== "en") reply = await translateLines(reply, lang);
+          const reply = await botReply(env, fs, from, text, who, prev, now).catch(() => "");
           if (reply) { const r = await sendWAText(env, from, reply); if (r.ok) await fs.merge(`waInbox/${from}`, { welcomed: true, replied: now }); }
         }
       } catch (e) {}

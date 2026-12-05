@@ -1,4 +1,4 @@
-/* All-in-One + AI Film combo (till 30 Nov 2026): when someone taps "Enroll" for the All-in-One course, offer the AI Film,
+/* All-in-One + AI Film combo (till 31 Dec 2026): when someone taps "Enroll" for the All-in-One course, offer the AI Film,
    Ads & Video Editing course with an extra 20% off (₹6,999 → ₹5,599 · $84 → $67). Yes = one combo payment, No = All-in-One only. */
 (function () {
   var END = Date.parse("2026-12-31T23:59:59+05:30");
