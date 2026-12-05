@@ -1,0 +1,219 @@
+{
+ "batch": {
+  "label": "First batch",
+  "opens": "2026-11-01T00:00:00+05:30",
+  "closes": "2026-12-31T23:59:59+05:30",
+  "enrolText": "open till 31 December 2026",
+  "startText": "1 January 2027",
+  "headline": "Seats fill fast. Lock in the first batch price.",
+  "text": "The first batch price is only for students who enrol before 31 December. After that the full fee applies. Classes for every course begin on 1 January, in sha Allah."
+ },
+ "courses": [
+  {
+   "key": "all-in-one-creator-course",
+   "img": "aio",
+   "short": "All-in-One Creator",
+   "name": "All-in-One Creator Course",
+   "soon": false,
+   "desc": "AI Masterclass, Video Editing and Content Creation in one complete course, plus our Graphic Design course as a free gift. Everything you need to create, edit, design and grow, from zero to pro.",
+   "fee": 19999,
+   "disc": 30,
+   "net": 13999,
+   "usd": 175,
+   "pay": "https://rzp.io/rzp/2VNS8ZX",
+   "payIntl": "https://rzp.io/rzp/90s9UY3M",
+   "ribbon": "Best value · Graphic Design FREE",
+   "details": {
+    "Job placement": "1 of the top 3 students gets a job at Quranic Science or Flow Studio (video editing, graphic design, content creation, websites & apps)",
+    "Includes": "AI Masterclass · Video Editing · Content Creation + Graphic Design (free)",
+    "Level": "Zero to Pro",
+    "Duration": "2 months",
+    "Format": "Live classes + recordings",
+    "First class": "1 January 2027",
+    "Timings": "Announcing soon"
+   }
+  },
+  {
+   "key": "tajweed-arabic-combo",
+   "img": "tac",
+   "short": "Tajweed + Arabic Combo",
+   "name": "Tajweed + Arabic Combo",
+   "soon": false,
+   "desc": "Learn to recite the Quran beautifully with Tajweed and understand it with spoken Arabic, together in one combo at a special price.",
+   "fee": 7499,
+   "disc": 20,
+   "net": 5999,
+   "usd": 75,
+   "pay": "https://rzp.io/rzp/5DylqOi",
+   "payIntl": "https://rzp.io/rzp/zxc9IPtU",
+   "ribbon": "Combo · save 20%",
+   "details": {
+    "Includes": "Tajweed Class + Arabic Speaking Class",
+    "Level": "All levels",
+    "Duration": "3 months (12 weeks)",
+    "Format": "Live classes + recordings",
+    "First class": "1 January 2027",
+    "Timings": "Announcing soon"
+   }
+  },
+  {
+   "key": "ai-masterclass",
+   "img": "aim",
+   "short": "AI Masterclass",
+   "name": "AI Masterclass",
+   "soon": false,
+   "desc": "ChatGPT, Claude, AI video and AI design tools, taught for creators, students and small businesses. Recorded lessons you can watch anytime, at your own pace.",
+   "fee": 1499,
+   "disc": 0,
+   "net": 1499,
+   "usd": 19,
+   "pay": "https://rzp.io/rzp/ot7MzUFM",
+   "payIntl": "https://rzp.io/rzp/AXOyIui",
+   "ribbon": "",
+   "details": {
+    "Job placement": "1 of the top 3 students gets a job at Quranic Science or Flow Studio (video editing, graphic design, content creation, websites & apps)",
+    "Level": "Beginner to Pro",
+    "Format": "Recorded lessons · watch anytime",
+    "Access": "Private Google Drive link after enrolment",
+    "Lessons open": "1 January 2027"
+   }
+  },
+  {
+   "key": "video-editing-course",
+   "img": "ved",
+   "short": "Video Editing",
+   "name": "Video Editing Course",
+   "soon": false,
+   "desc": "Reels, shorts and YouTube edits: cuts, captions, colour, sound design and motion basics.",
+   "fee": 9999,
+   "disc": 40,
+   "net": 5999,
+   "usd": 75,
+   "pay": "https://rzp.io/rzp/0VZVIVW0",
+   "payIntl": "https://rzp.io/rzp/SYpk5BE",
+   "ribbon": "",
+   "details": {
+    "Job placement": "1 of the top 3 students gets a job at Quranic Science or Flow Studio (video editing, graphic design, content creation, websites & apps)",
+    "Level": "Beginner to Advanced",
+    "Duration": "35 days",
+    "Format": "Live classes + recordings",
+    "First class": "1 January 2027",
+    "Timings": "Announcing soon"
+   }
+  },
+  {
+   "key": "ai-film-ads-video-editing",
+   "img": "afa",
+   "short": "AI Film, Ads & Editing",
+   "name": "AI Film, Ads & Video Editing",
+   "soon": false,
+   "desc": "Learn AI film making, AI ad making and AI video making: make cinematic AI short films and ads that sell, start to finish. Live course taught by founder Arsalan Ahmed Shaikh himself.",
+   "fee": 11665,
+   "disc": 40,
+   "net": 6999,
+   "usd": 84,
+   "pay": "https://quranicscience.info/go/afa-in.html",
+   "payIntl": "https://quranicscience.info/go/afa-intl.html",
+   "ribbon": "",
+   "details": {
+    "Job placement": "1 of the top 3 students gets a job at Quranic Science or Flow Studio (video editing, graphic design, content creation, websites & apps)",
+    "You learn": "AI film making · AI ad making · AI video making",
+    "Taught by": "Arsalan Ahmed Shaikh (live)",
+    "Level": "Beginner to Pro",
+    "Duration": "1 month · 24 live classes",
+    "Format": "Live classes + recordings",
+    "Offer": "40% off till 31 December 2026",
+    "First class": "10 February 2027",
+    "Timings": "Announcing soon"
+   }
+  },
+  {
+   "key": "content-creation-zero-to-pro",
+   "img": "ccp",
+   "short": "Content Creation",
+   "name": "Content Creation: Zero to Pro",
+   "soon": false,
+   "desc": "Find your niche, script, shoot, edit and grow on Instagram and YouTube, step by step.",
+   "fee": 9999,
+   "disc": 40,
+   "net": 5999,
+   "usd": 75,
+   "pay": "https://rzp.io/rzp/M80nvCr",
+   "payIntl": "https://rzp.io/rzp/eBGJfM5N",
+   "ribbon": "",
+   "details": {
+    "Job placement": "1 of the top 3 students gets a job at Quranic Science or Flow Studio (video editing, graphic design, content creation, websites & apps)",
+    "Level": "Zero to Pro",
+    "Duration": "20 days",
+    "Format": "Live classes + recordings",
+    "First class": "16 January 2027",
+    "Timings": "Announcing soon"
+   }
+  },
+  {
+   "key": "tajweed-class",
+   "img": "taj",
+   "short": "Tajweed Class",
+   "name": "Tajweed Class",
+   "soon": false,
+   "desc": "Makharij, sifaat and the rules of recitation, with one-to-one correction from the teacher.",
+   "fee": 2100,
+   "disc": 0,
+   "net": 2100,
+   "usd": 26,
+   "pay": "https://rzp.io/rzp/QeLOdNC",
+   "payIntl": "https://rzp.io/rzp/aa85jnG5",
+   "ribbon": "",
+   "details": {
+    "Level": "All levels",
+    "Duration": "3 months (12 weeks)",
+    "Format": "Live classes + recordings",
+    "First class": "1 January 2027",
+    "Timings": "Announcing soon"
+   }
+  },
+  {
+   "key": "arabic-speaking-class",
+   "img": "arb",
+   "short": "Arabic Speaking",
+   "name": "Arabic Speaking Class",
+   "soon": false,
+   "desc": "Everyday spoken Arabic plus the grammar and vocabulary that open up the Quran.",
+   "fee": 6000,
+   "disc": 0,
+   "net": 6000,
+   "usd": 75,
+   "pay": "https://rzp.io/rzp/riuzsnEH",
+   "payIntl": "https://rzp.io/rzp/KcWrPBh",
+   "ribbon": "",
+   "details": {
+    "Level": "Beginner",
+    "Duration": "3 months (12 weeks)",
+    "Format": "Live classes + recordings",
+    "First class": "1 January 2027",
+    "Timings": "Announcing soon"
+   }
+  },
+  {
+   "key": "website-design-website-building-apps-ui-ux",
+   "img": "general",
+   "short": "Web & App Design",
+   "name": "Website Design, Website Building, Apps & UI/UX",
+   "soon": true,
+   "desc": "Design beautiful websites, build them live on the internet, and design mobile apps with real UI/UX skills — step by step, from zero.",
+   "fee": 0,
+   "disc": 0,
+   "net": 0,
+   "usd": 0,
+   "pay": "",
+   "payIntl": "",
+   "ribbon": "Coming soon",
+   "details": {
+    "Job placement": "1 of the top 3 students gets a job at Quranic Science or Flow Studio (video editing, graphic design, content creation, websites & apps)",
+    "You learn": "Website design · Website building · App design · UI/UX",
+    "Level": "Beginner to Pro",
+    "Format": "Live classes + recordings"
+   }
+  }
+ ]
+}

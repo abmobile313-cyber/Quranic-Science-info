@@ -127,10 +127,26 @@ export async function sendPush(env, token, msg, fetchImpl = fetch) {
   return { ok: r.ok, gone: r.status === 404 || /UNREGISTERED|INVALID_ARGUMENT/.test(code) };
 }
 /* free WhatsApp text: only allowed within 24 h after the student messaged us (1,000 free per month) */
-export async function sendWAText(env, to, text, fetchImpl = fetch) {
-  if (!env.WA_TOKEN || !env.WA_PHONE_ID) return { skipped: true };
-  const r = await fetchImpl(`https://graph.facebook.com/v21.0/${env.WA_PHONE_ID}/messages`, { method: "POST", headers: { authorization: "Bearer " + env.WA_TOKEN, "content-type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", to: waNumber(to), type: "text", text: { body: text.slice(0, 4000) } }) });
+export async function sendWAText(env, to, text, fetchImpl = fetch, pid) {
+  const PID = pid || env.WA_PHONE_ID; if (!env.WA_TOKEN || !PID) return { skipped: true };
+  const r = await fetchImpl(`https://graph.facebook.com/v21.0/${PID}/messages`, { method: "POST", headers: { authorization: "Bearer " + env.WA_TOKEN, "content-type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", to: waNumber(to), type: "text", text: { body: text.slice(0, 4000) } }) });
   return { ok: r.ok, status: r.status };
+}
+/* images, list and button messages (free inside the 24 h window). pid = the WhatsApp number the person wrote to (several numbers can share one worker) */
+export async function sendWAPayload(env, to, payload, fetchImpl = fetch, pid) {
+  const PID = pid || env.WA_PHONE_ID; if (!env.WA_TOKEN || !PID) return { skipped: true };
+  const r = await fetchImpl(`https://graph.facebook.com/v21.0/${PID}/messages`, { method: "POST", headers: { authorization: "Bearer " + env.WA_TOKEN, "content-type": "application/json" }, body: JSON.stringify(Object.assign({ messaging_product: "whatsapp", to: waNumber(to) }, payload)) });
+  return { ok: r.ok, status: r.status };
+}
+export async function deliverWA(env, to, R, fetchImpl = fetch, pid) {
+  if (typeof R === "string") R = { text: R };
+  if (!R) return { ok: false };
+  let ok = true; const c = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+  if (R.text) ok = !!(await sendWAText(env, to, R.text, fetchImpl, pid)).ok && ok;
+  for (const m of R.media || []) ok = !!(await sendWAPayload(env, to, { type: "image", image: { link: m.url, caption: c(m.caption, 1000) } }, fetchImpl, pid)).ok && ok;
+  if (R.list) ok = !!(await sendWAPayload(env, to, { type: "interactive", interactive: { type: "list", body: { text: c(R.list.body, 1000) }, action: { button: c(R.list.button, 20), sections: [{ title: "Quranic Science", rows: R.list.rows.slice(0, 10).map(r => ({ id: String(r.id).slice(0, 200), title: c(r.title, 24), description: c(r.description, 72) })) }] } } }, fetchImpl, pid)).ok && ok;
+  if (R.buttons) ok = !!(await sendWAPayload(env, to, { type: "interactive", interactive: { type: "button", body: { text: c(R.buttons.body, 1000) }, action: { buttons: R.buttons.rows.slice(0, 3).map(r => ({ type: "reply", reply: { id: String(r.id).slice(0, 256), title: c(r.title, 20) } })) } } }, fetchImpl, pid)).ok && ok;
+  return { ok };
 }
 /* cheapest first: 1) app alert (free)  2) WhatsApp text in open window (free)  3) WhatsApp template (paid, ~Rs 0.14, monthly cap) */
 /* free alert on the Quranic Science Android app (Firebase Cloud Messaging, no charge) */
@@ -158,7 +174,7 @@ async function notifyCore(env, fs, user, msg, now = Date.now(), fetchImpl = fetc
   }
   const ph = waNumber(user.waPhone || user.phone); if (!ph || !env.WA_TOKEN) return { via: "none" };
   const inbox = await fs.get(`waInbox/${ph}`);
-  if (inbox && now - inbox.ts < 23 * 3600000) { const r = await sendWAText(env, ph, `${msg.title}\n${msg.body}${msg.url ? "\n" + msg.url : ""}`, fetchImpl); if (r.ok) return { via: "whatsapp-free" }; }
+  if (inbox && now - inbox.ts < 23 * 3600000) { const r = await sendWAText(env, ph, `${msg.title}\n${msg.body}${msg.url ? "\n" + msg.url : ""}`, fetchImpl, inbox.pid); if (r.ok) return { via: "whatsapp-free" }; }
   if (!msg.paid) return { via: "none" };
   const mk = "m" + new Date(now + 330 * 60000).toISOString().slice(0, 7).replace("-", "_"), cnt = (await fs.get("config/waCount")) || {}, used = cnt[mk] || 0, limit = +(env.WA_MONTHLY_LIMIT || 200);
   if (used >= limit) return { via: "limit-reached" };
@@ -448,6 +464,7 @@ const M = {
   briefPush: L5("📝 Class brief from your teacher – {c}: {t}\n{b}", "📝 Teacher ka class khulasa – {c}: {t}\n{b}", "📝 استاد کا کلاس خلاصہ – {c}: {t}\n{b}", "📝 टीचर का क्लास सार – {c}: {t}\n{b}", "📝 ملخص المعلم – {c}: {t}\n{b}")
 };
 const ITEMS = {
+  samples: L5("Certificate & receipt", "Certificate aur receipt", "سرٹیفکیٹ اور رسید", "सर्टिफ़िकेट व रसीद", "الشهادة والإيصال"),
   courses: L5("Courses & fees", "Courses aur fees", "کورسز اور فیس", "कोर्स और फ़ीस", "الدورات والرسوم"),
   join: L5("How to join", "Kaise join karein", "کیسے شامل ہوں", "कैसे जुड़ें", "كيف تنضم"),
   seats: L5("Seats left", "Baqi seats", "باقی سیٹیں", "बची हुई सीटें", "المقاعد المتبقية"),
@@ -465,7 +482,7 @@ const ITEMS = {
   done: L5("✅ Class done – attendance report", "✅ Class khatam – hazri report", "✅ کلاس مکمل – حاضری رپورٹ", "✅ क्लास पूरी – हाज़िरी रिपोर्ट", "✅ انتهت الحصة – تقرير الحضور"),
   sendbrief: L5("📝 Send class brief to students", "📝 Students ko class ka khulasa bhejein", "📝 طلبہ کو کلاس کا خلاصہ بھیجیں", "📝 स्टूडेंट्स को क्लास का सार भेजें", "📝 إرسال ملخص الحصة للطلاب")
 };
-const MENUS = { visitor: ["courses", "join", "seats", "code", "human", "lang"], student: ["next", "att", "brief", "mine", "cert", "human", "lang"], teacher: ["next", "doubts", "done", "sendbrief", "owner", "lang"] };
+const MENUS = { visitor: ["courses", "samples", "join", "seats", "code", "human", "lang"], student: ["next", "att", "brief", "mine", "cert", "human", "lang"], teacher: ["next", "doubts", "done", "sendbrief", "owner", "lang"] };
 const numOf = (role, key) => { if (key === "lang") return 8; const i = MENUS[role].filter(k => k !== "lang").indexOf(key); return i < 0 ? 0 : i + 1; };
 const keyOfNum = (role, n) => { if (+n === 8) return "lang"; const l = MENUS[role].filter(k => k !== "lang"); return l[+n - 1] || ""; };
 export const menuText = (role, lang) => tx(M.hdr, lang) + "\n" + MENUS[role].map(k => `${numOf(role, k)} – ${tx(ITEMS[k], lang)}`).join("\n") + `\n0 – ${tx(ITEMS.menu, lang)}`;
@@ -536,6 +553,55 @@ const briefOf = (k, lang, site, c) => {
   return tx(M.briefHdr, lang, { c, t: clsTitle(k) }) + (b ? "\n" + b : "") + (hw ? "\n" + tx(M.briefHw, lang, { hw }) : "");
 };
 
+/* ---------- course buttons, course details, sample certificate / receipt (free: sent inside the 24 h chat window) ---------- */
+let _cc = { at: 0, d: null };
+export async function loadCourses(env) {
+  if (_cc.d && Date.now() - _cc.at < 600e3) return _cc.d;
+  try { const r = await fetch(`${env.SITE || "https://quranicscience.info"}/bot/courses.json`); if (r.ok) { const d = await r.json(); if (d && d.courses && d.courses.length) { _cc = { at: Date.now(), d }; return d; } } } catch (e) {}
+  return _cc.d || { courses: [] };
+}
+export const _resetCourses = () => { _cc = { at: 0, d: null }; };
+const BTN = {
+  enroll: L5("✅ Enroll / Pay", "✅ Enroll / Pay", "✅ داخلہ / ادائیگی", "✅ एडमिशन / पेमेंट", "✅ التسجيل / الدفع"),
+  sample: L5("🎓 Certificate", "🎓 Certificate", "🎓 سرٹیفکیٹ", "🎓 सर्टिफ़िकेट", "🎓 الشهادة"),
+  all: L5("📚 All courses", "📚 Saare courses", "📚 تمام کورسز", "📚 सारे कोर्स", "📚 كل الدورات"),
+  receipt: L5("🧾 Sample receipt", "🧾 Sample receipt", "🧾 نمونہ رسید", "🧾 नमूना रसीद", "🧾 نموذج الإيصال"),
+  courses: L5("📚 Courses & fees", "📚 Courses aur fees", "📚 کورسز اور فیس", "📚 कोर्स और फ़ीस", "📚 الدورات والرسوم"),
+  team: L5("💬 Talk to team", "💬 Team se baat", "💬 ٹیم سے بات", "💬 टीम से बात", "💬 تحدث مع الفريق")
+};
+const RT = {
+  listBody: L5("📚 Tap *Courses* and choose a course – you will get its full details, fee, timings and a Enroll button.", "📚 *Courses* dabayein aur course chunein – uski poori detail, fee, timings aur Enroll button milega.", "📚 *Courses* دبائیں اور کورس چنیں – اس کی پوری تفصیل، فیس، اوقات اور Enroll بٹن ملے گا۔", "📚 *Courses* दबाएँ और कोर्स चुनें – उसकी पूरी जानकारी, फ़ीस, समय और Enroll बटन मिलेगा।", "📚 اضغط *Courses* واختر الدورة – ستصلك التفاصيل الكاملة والرسوم والمواعيد وزر التسجيل."),
+  listBtn: L5("Courses", "Courses", "کورسز", "कोर्स", "الدورات"),
+  sampBody: L5("🎓 Choose a course to see how its *certificate* looks, or the fee *receipt*.", "🎓 Kisi course ka *certificate* kaisa banega dekhne ke liye chunein, ya fee *receipt*.", "🎓 کسی کورس کا *سرٹیفکیٹ* کیسا بنے گا دیکھنے کے لیے چنیں، یا فیس *رسید*۔", "🎓 किसी कोर्स का *सर्टिफ़िकेट* कैसा बनेगा देखने के लिए चुनें, या फ़ीस *रसीद*।", "🎓 اختر دورة لترى شكل *شهادتها*، أو *إيصال* الرسوم."),
+  sampBtn: L5("Samples", "Samples", "نمونے", "नमूने", "النماذج"),
+  what: L5("What would you like next?", "Ab kya dekhna chahenge?", "اب کیا دیکھنا چاہیں گے؟", "अब क्या देखना चाहेंगे?", "ماذا تريد بعد ذلك؟"),
+  quick: L5("Quick start 👇", "Jaldi shuru karein 👇", "جلدی شروع کریں 👇", "जल्दी शुरू करें 👇", "ابدأ سريعاً 👇"),
+  soon: L5("🔜 This course is coming soon. We will message you here as soon as admissions open. Send {h} to talk to our team.", "🔜 Yeh course jald aa raha hai. Admission khulte hi yahin paigham milega. Team se baat ke liye {h} bhejein.", "🔜 یہ کورس جلد آ رہا ہے۔ داخلہ کھلتے ہی یہیں پیغام ملے گا۔ ٹیم سے بات کے لیے {h} بھیجیں۔", "🔜 यह कोर्स जल्द आ रहा है। एडमिशन खुलते ही यहीं संदेश मिलेगा। टीम से बात के लिए {h} भेजें।", "🔜 هذه الدورة قادمة قريباً. سنراسلك هنا فور فتح التسجيل. أرسل {h} للتحدث مع الفريق."),
+  enroll: L5("✅ *{n}*\n💳 Pay here: {pay}\n\nHow it works:\n1) Pay on the secure Razorpay page (UPI / card)\n2) Within a few minutes your classes open automatically\n3) Your student code and fee receipt come on this WhatsApp\n\nFull course page: {page}\nAny question? Send {h}.", "✅ *{n}*\n💳 Yahan payment karein: {pay}\n\nKaise hota hai:\n1) Razorpay ke secure page par payment (UPI / card)\n2) Chand minute mein classes khud khul jati hain\n3) Student code aur fee receipt isi WhatsApp par aa jati hai\n\nPoora course page: {page}\nKoi sawal? {h} bhejein.", "✅ *{n}*\n💳 یہاں ادائیگی کریں: {pay}\n\nکیسے ہوتا ہے:\n1) Razorpay کے محفوظ صفحے پر ادائیگی (UPI / کارڈ)\n2) چند منٹ میں کلاسز خود کھل جاتی ہیں\n3) اسٹوڈنٹ کوڈ اور فیس رسید اسی واٹس ایپ پر آ جاتی ہے\n\nمکمل کورس پیج: {page}\nکوئی سوال؟ {h} بھیجیں۔", "✅ *{n}*\n💳 यहाँ पेमेंट करें: {pay}\n\nकैसे होता है:\n1) Razorpay के सुरक्षित पेज पर पेमेंट (UPI / कार्ड)\n2) कुछ मिनट में क्लास अपने-आप खुल जाती हैं\n3) स्टूडेंट कोड और फ़ीस रसीद इसी व्हाट्सऐप पर आ जाती है\n\nपूरा कोर्स पेज: {page}\nकोई सवाल? {h} भेजें।", "✅ *{n}*\n💳 ادفع من هنا: {pay}\n\nكيف يتم:\n1) الدفع في صفحة Razorpay الآمنة (UPI / بطاقة)\n2) خلال دقائق تُفتح حصصك تلقائياً\n3) يصلك رمز الطالب وإيصال الرسوم على واتساب هذا\n\nصفحة الدورة: {page}\nلديك سؤال؟ أرسل {h}."),
+  certCap: L5("🎓 Sample certificate – {n}\nYour own certificate has your name, photo and signature, a QR-style verify ID and the teacher's rating. It opens after you finish the classes, the 3 questions of every class and the tests.", "🎓 Sample certificate – {n}\nAapke apne certificate par aapka naam, photo, signature, verify ID aur teacher ki rating hogi. Yeh tab khulta hai jab classes, har class ke 3 sawal aur tests mukammal ho jayein.", "🎓 نمونہ سرٹیفکیٹ – {n}\nآپ کے اپنے سرٹیفکیٹ پر آپ کا نام، تصویر، دستخط، ویریفائی آئی ڈی اور استاد کی ریٹنگ ہو گی۔ یہ تب کھلتا ہے جب کلاسز، ہر کلاس کے 3 سوال اور ٹیسٹ مکمل ہو جائیں۔", "🎓 नमूना सर्टिफ़िकेट – {n}\nआपके अपने सर्टिफ़िकेट पर आपका नाम, फ़ोटो, सिग्नेचर, वेरिफ़ाई ID और टीचर की रेटिंग होगी। यह तब खुलता है जब क्लास, हर क्लास के 3 सवाल और टेस्ट पूरे हो जाएँ।", "🎓 نموذج الشهادة – {n}\nستحمل شهادتك اسمك وصورتك وتوقيعك ورقم التحقق وتقييم المعلم. تُفتح بعد إنهاء الحصص وأسئلتها الثلاثة والاختبارات."),
+  rcCap: L5("🧾 Sample fee receipt. After every payment you get your own receipt like this (with your name, student code and payment ID) on this WhatsApp and in the app.", "🧾 Fee receipt ka namuna. Har payment ke baad aapko apni receipt (naam, student code aur payment ID ke saath) isi WhatsApp aur app mein milti hai.", "🧾 فیس رسید کا نمونہ۔ ہر ادائیگی کے بعد آپ کو اپنی رسید (نام، اسٹوڈنٹ کوڈ اور پیمنٹ آئی ڈی کے ساتھ) اسی واٹس ایپ اور ایپ میں ملتی ہے۔", "🧾 फ़ीस रसीद का नमूना। हर पेमेंट के बाद आपको अपनी रसीद (नाम, स्टूडेंट कोड और पेमेंट ID के साथ) इसी व्हाट्सऐप और ऐप में मिलती है।", "🧾 نموذج إيصال الرسوم. بعد كل دفعة يصلك إيصالك (باسمك ورمز الطالب ورقم الدفع) على واتساب هذا وفي التطبيق."),
+  fee: L5("💰 Fee", "💰 Fee", "💰 فیس", "💰 फ़ीस", "💰 الرسوم"), was: L5("full fee", "poori fee", "پوری فیس", "पूरी फ़ीस", "الرسوم الكاملة"), offT: L5("{d}% off till {e}", "{d}% off, {e} tak", "{e} تک {d}% رعایت", "{e} तक {d}% छूट", "خصم {d}% حتى {e}"),
+  lbl: { Level: L5("🎯 Level", "🎯 Level", "🎯 سطح", "🎯 स्तर", "🎯 المستوى"), Duration: L5("⏱ Duration", "⏱ Muddat", "⏱ مدت", "⏱ अवधि", "⏱ المدة"), Format: L5("📚 Format", "📚 Format", "📚 طریقہ", "📚 तरीका", "📚 الأسلوب"), "First class": L5("📅 First class", "📅 Pehli class", "📅 پہلی کلاس", "📅 पहली क्लास", "📅 أول حصة"), "Lessons open": L5("📅 Lessons open", "📅 Lessons khulte hain", "📅 لیسنز کھلتے ہیں", "📅 लेसन खुलते हैं", "📅 تُفتح الدروس"), Timings: L5("🕐 Timings", "🕐 Timings", "🕐 اوقات", "🕐 समय", "🕐 المواعيد"), Includes: L5("➕ Includes", "➕ Shamil", "➕ شامل", "➕ शामिल", "➕ يشمل"), "You learn": L5("📖 You learn", "📖 Aap seekhenge", "📖 آپ سیکھیں گے", "📖 आप सीखेंगे", "📖 ستتعلم"), "Job placement": L5("💼 Job", "💼 Job", "💼 نوکری", "💼 जॉब", "💼 وظيفة"), "Taught by": L5("👤 Teacher", "👤 Teacher", "👤 استاد", "👤 टीचर", "👤 المعلم"), Access: L5("🔑 Access", "🔑 Access", "🔑 رسائی", "🔑 एक्सेस", "🔑 الوصول") }
+};
+const COURSE_KW = [[/combo/, "tajweed-arabic-combo", /tajweed|arabic|تجوید|عربی/], [/all.?in.?one|\baio\b|creator course|bundle/, "all-in-one-creator-course"], [/masterclass|ai master/, "ai-masterclass"], [/video edit|editing/, "video-editing-course"], [/ai film|film|\bads?\b/, "ai-film-ads-video-editing"], [/content creat|zero to pro/, "content-creation-zero-to-pro"], [/tajweed|تجوید|तजवीद/, "tajweed-class"], [/arabic|عربی|अरबी|عربية/, "arabic-speaking-class"]];
+const courseByText = t => { if (t.length > 70) return ""; for (const [re, key, also] of COURSE_KW) if (re.test(t) && (!also || also.test(t))) return key; return ""; };
+const cut = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const rupee = n => "₹" + (+n || 0).toLocaleString("en-IN");
+const coursePage = (site, key, lang) => `${site}/course-${key}${{ ur: "-ur", hi: "-hi", ar: "-ar" }[lang] || ""}.html`;
+async function courseCard(c, lang, enrol, h) {
+  const tr = v => ({ ur: 1, hi: 1, ar: 1 })[lang] ? translateLines(String(v), lang) : Promise.resolve(String(v));
+  const lines = [`*${c.name}*`];
+  if (c.ribbon) lines.push("✨ " + await tr(c.ribbon));
+  if (c.soon) lines.push(tx(RT.soon, lang, { h }).split(/[.۔।]/)[0]);
+  else if (c.fee) lines.push(c.disc ? `${tx(RT.fee, lang)}: *${rupee(c.net)}* (${tx(RT.offT, lang, { d: c.disc, e: enrol })}) · ${tx(RT.was, lang)} ${rupee(c.fee)}` : `${tx(RT.fee, lang)}: *${rupee(c.fee)}*`);
+  const ents = Object.entries(c.details || {}).filter(([k, v]) => RT.lbl[k] && v), vals = await Promise.all(ents.map(([k, v]) => tr(cut(v, 160))));
+  ents.forEach(([k], i) => lines.push(`${tx(RT.lbl[k], lang)}: ${vals[i]}`));
+  if (c.desc) lines.push("", await tr(cut(c.desc, 260)));
+  return lines.join("\n").slice(0, 1000);
+}
+export const courseListMsg = (D, lang, site, enrol) => ({ text: "", list: { body: tx(RT.listBody, lang), button: tx(RT.listBtn, lang), rows: D.courses.slice(0, 9).map(c => ({ id: "c:" + c.key, title: cut(c.short || c.name, 24), description: cut(c.soon ? "Coming soon" : c.fee ? (c.disc ? `${rupee(c.net)} (${c.disc}% off) · ${(c.details || {}).Duration || ""}` : `${rupee(c.fee)} · ${(c.details || {}).Duration || ""}`) : "", 72) })).concat([{ id: "samples", title: cut(tx(ITEMS.samples, lang), 24), description: "Certificate + fee receipt" }]) } });
+export const samplesListMsg = (D, lang) => ({ text: "", list: { body: tx(RT.sampBody, lang), button: tx(RT.sampBtn, lang), rows: D.courses.filter(c => !c.soon).slice(0, 8).map(c => ({ id: "s:" + c.key, title: cut("🎓 " + (c.short || c.name), 24), description: cut(c.name, 72) })).concat([{ id: "r:sample", title: cut(tx(BTN.receipt, lang), 24), description: "Fee receipt" }]) } });
+
 export async function botReply(env, fs, from, text, who, prev, now = Date.now()) {
   const site = env.SITE || "https://quranicscience.info";
   const cfg = (await fs.get("config/payLinks")) || {}, names = cfg.names || {}, nm = k => names[k] || k;
@@ -544,7 +610,9 @@ export async function botReply(env, fs, from, text, who, prev, now = Date.now())
   const u = who.user || {}, role = who.role, name0 = (u.name || (who.teacher && who.teacher.name) || prev.name || "").split(" ")[0];
   const save = o => fs.merge(`waInbox/${from}`, o);
   const dates = lg => ({ enrol: bc.enrolText || tx(BATCH_INFO.enrol, lg), start: bc.startText || tx(BATCH_INFO.start, lg) });
-  let lang = prev.lang || "";
+  let lang = prev.lang || "", ckey = "";
+  const quickOf = lg => ({ body: tx(RT.quick, lg), rows: [{ id: "courses", title: tx(BTN.courses, lg) }, { id: "samples", title: tx(BTN.sample, lg) }, { id: "human", title: tx(BTN.team, lg) }] });
+  const wq = (str, lg) => role === "visitor" ? { text: str, buttons: quickOf(lg) } : str;
   const hN = r => String(humanNum(r || role));
   const awOk = prev.await && now - (prev.awTs || 0) < 6 * 3600e3 ? String(prev.await) : "";
   const logHuman = async (why, lg) => { try { await fs.add("activities", { uid: u.id || "", name: u.name || "", phone: digits(from), kind: why === "demo" ? "demo" : "support", title: why === "demo" ? "Free demo (WhatsApp)" : "Help request (WhatsApp)", message: raw.slice(0, 300), status: why === "demo" ? "Demo requested" : "New", section: "learn", sectionName: "Learn with Us", ts: now }); } catch (e) {} return tx(why === "demo" ? M.demo : M.human, lg); };
@@ -563,10 +631,10 @@ export async function botReply(env, fs, from, text, who, prev, now = Date.now())
 
   /* 1) language: asked once; changed later with 8 or a language word */
   const wordLang = langByName(t);
-  if (wordLang && wordLang !== lang) { await save({ lang: wordLang, await: "", greeted: true }); return tx(M.saved, wordLang) + "\n\n" + await greet(wordLang, true); }
+  if (wordLang && wordLang !== lang) { await save({ lang: wordLang, await: "", greeted: true }); return wq(tx(M.saved, wordLang) + "\n\n" + await greet(wordLang, true), wordLang); }
   if (!lang || awOk === "lang") {
     const pick = awOk === "lang" ? langByPick(t) : "";
-    if (pick) { await save({ lang: pick, await: "", greeted: true }); return tx(M.saved, pick) + "\n\n" + await greet(pick, true); }
+    if (pick) { await save({ lang: pick, await: "", greeted: true }); return wq(tx(M.saved, pick) + "\n\n" + await greet(pick, true), pick); }
     await save({ await: "lang", awTs: now }); return LANG_MENU;
   }
   if (t === "8" || /^(language|lang|زبان|भाषा|zaban)$/.test(t)) { await save({ await: "lang", awTs: now }); return LANG_MENU; }
@@ -647,15 +715,41 @@ export async function botReply(env, fs, from, text, who, prev, now = Date.now())
     else if (role === "teacher" && kw(/^(done|khatam|ختم|खत्म|class done)(?=\s|$)/)) act = "done";
     else if (role === "teacher" && kw(/^brief\b/) && raw.replace(/^brief[:\s-]*/i, "").length >= 3) act = "brief-inline";
     else if (kw(/^(ok|okay|👍|ji|جی|haan|han|yes|theek|ٹھیک|ठीक|نعم|تمام)$/) && role !== "visitor") act = "ack";
+    else if (kw(/^human$/)) act = "human";
     else if (/demo|trial|free class/.test(t) && role === "visitor") act = "demo";
+    else if (courseByText(t)) { act = "course"; ckey = courseByText(t); }
+    else if (t.length < 60 && /(certificate|sample|receipt|namuna|نمونہ|سرٹیفکیٹ|सर्टिफ़िकेट|सर्टिफिकेट|رسید|رسيد|شهادة)/.test(t)) act = "samples";
+    else if (t.length < 60 && /(course|fees?\b|price|detail|kitne|فیس|کورس|फ़ीस|फीस|कोर्स|الدورات|الرسوم)/.test(t)) act = "courses";
   }
-  if (act === "menu") return await greet(lang, false);
+  const idm = /^(c|e|s|r):(.+)$/.exec(t);
+  if (idm) { act = ({ c: "course", e: "enroll", s: "sample", r: "receipt" })[idm[1]]; ckey = idm[2]; }
+  if (act === "menu") return wq(await greet(lang, false), lang);
   if (act === "lang") { await save({ await: "lang", awTs: now }); return LANG_MENU; }
   const H = hN();
   if (act === "human" || act === "owner") return await logHuman("", lang);
   if (act === "demo") return await logHuman("demo", lang);
   if (act === "ack") { const b = role === "student" ? await nextClass(fs, who.paid, u.batch, now) : who.teacher ? await nextClass(fs, [who.teacher.course], who.teacher.batch, now) : null; return tx(M.ack, lang) + (b ? "\n" + fmtIST(b.t) : ""); }
 
+  if (["courses", "samples", "course", "enroll", "sample", "receipt"].includes(act)) {
+    const D = await loadCourses(env), en = dates(lang).enrol, Hh = String(humanNum(role === "visitor" ? "visitor" : role));
+    if (!D.courses.length) return tx(M.courses, lang, { site });
+    const btnRow = (id, k) => ({ id, title: tx(BTN[k], lang) });
+    if (act === "courses") return courseListMsg(D, lang, site, en);
+    if (act === "samples") return samplesListMsg(D, lang);
+    if (act === "receipt") return { media: [{ url: `${site}/bot/receipt-sample.jpg`, caption: tx(RT.rcCap, lang) }], buttons: { body: tx(RT.what, lang), rows: [btnRow("courses", "courses"), btnRow("samples", "sample"), btnRow("human", "team")] } };
+    const c = D.courses.find(x => x.key === ckey);
+    if (!c) return courseListMsg(D, lang, site, en);
+    if (act === "sample") return { media: [{ url: `${site}/bot/cert-${c.key}.jpg`, caption: tx(RT.certCap, lang, { n: c.name }) }], buttons: { body: tx(RT.what, lang), rows: [c.soon ? btnRow("courses", "all") : btnRow("e:" + c.key, "enroll"), btnRow("r:sample", "receipt"), btnRow("courses", "all")].filter((r, i, a) => a.findIndex(x => x.id === r.id) === i) } };
+    if (act === "enroll") {
+      if (c.soon || !(c.pay || c.payIntl)) return tx(RT.soon, lang, { h: Hh });
+      const intl = !/^91/.test(digits(from)) && c.payIntl;
+      return tx(RT.enroll, lang, { n: c.name, pay: intl ? c.payIntl : (c.pay || c.payIntl), page: coursePage(site, c.key, lang), h: Hh });
+    }
+    /* act === "course": photo + full details + buttons; a new visitor's interest is logged once for the team */
+    if (role === "visitor") { const lk = "k_" + c.key.replace(/[^a-z0-9]/g, "_"); if (!(prev.leads || {})[lk]) { try { await fs.add("activities", { uid: u.id || "", name: u.name || prev.name || "", phone: digits(from), kind: "support", title: "Course interest (WhatsApp): " + c.name, message: raw.slice(0, 120), status: "New", section: "learn", sectionName: "Learn with Us", ts: now }); await save({ leads: { [lk]: now } }); } catch (e) {} } }
+    const card = await courseCard(c, lang, en, Hh);
+    return { media: [{ url: `${site}/mail/${c.img}.jpg`, caption: card }], buttons: { body: tx(RT.what, lang), rows: c.soon ? [btnRow("courses", "all"), btnRow("human", "team")] : [btnRow("e:" + c.key, "enroll"), btnRow("s:" + c.key, "sample"), btnRow("courses", "all")] } };
+  }
   if (role === "visitor") {
     if (act === "courses") return tx(M.courses, lang, { site });
     if (act === "join") return tx(M.join, lang, { site });
@@ -758,7 +852,7 @@ export async function waDaily(env, fs, now, fetchImpl, out, names, site) {
       const ph = waNumber(u.waPhone || u.phone); if (!ph || !env.WA_TOKEN) continue;
       const ib = await fs.get(`waInbox/${ph}`); if (!ib || now - (ib.ts || 0) > 23 * 3600e3 || !ib.lang) continue;
       const when = ist(istMs(k.date)).slice(11, 16) + " IST";
-      const r = await sendWAText(env, ph, tx(M.ka, ib.lang, { c: nmk(k.course), t: clsTitle(k), d: tom + " " + when }), fetchImpl);
+      const r = await sendWAText(env, ph, tx(M.ka, ib.lang, { c: nmk(k.course), t: clsTitle(k), d: tom + " " + when }), fetchImpl, ib.pid);
       if (r.ok) out.tomorrow = (out.tomorrow || 0) + 1;
     }
   }
@@ -954,7 +1048,7 @@ Answer in Student doubts.`, url: site + "/#learn", tag: "tdoubt-" + d.id, paid: 
       const vs = await fs.query("waInbox", [["role", "EQUAL", "visitor"]], 300);
       for (const v of vs) {
         const age = now - (v.ts || 0); if (v.nudged || age < 6 * 3600000 || age > 20 * 3600000) continue;
-        const r = await sendWAText(env, v.id, nudgeText(env, v), fetchImpl);
+        const r = await sendWAText(env, v.id, nudgeText(env, v), fetchImpl, v.pid);
         await fs.merge(`waInbox/${v.id}`, { nudged: now, nudgeOk: !!r.ok });
         out.nudged = (out.nudged || 0) + (r.ok ? 1 : 0);
       }
@@ -2035,13 +2129,16 @@ export default {
         }
         for (const e of j.entry || []) for (const c of e.changes || []) for (const m of (c.value && c.value.messages) || []) {
           const from = digits(m.from), prev = (await fs.get(`waInbox/${from}`)) || {}, now = Date.now();
-          const text = m.type === "text" ? (m.text && m.text.body) || "" : m.type === "button" ? (m.button && m.button.text) || "" : m.type === "interactive" ? JSON.stringify(m.interactive || {}) : "";
+          const ir = m.type === "interactive" ? ((m.interactive || {}).list_reply || (m.interactive || {}).button_reply || {}) : {};
+          const text = m.type === "text" ? (m.text && m.text.body) || "" : m.type === "button" ? (m.button && m.button.text) || "" : m.type === "interactive" ? String(ir.id || ir.title || "") : "";
+          const pid = String((c.value.metadata || {}).phone_number_id || "") || undefined;
           const who = await whoIs(fs, from, text);
           const rec = { ts: now, name: ((c.value.contacts || [])[0] || {}).profile?.name || prev.name || "", role: who.role, uid: who.user ? who.user.id : (prev.uid || "") };
+          if (pid) { rec.pid = pid; rec.via = String((c.value.metadata || {}).display_phone_number || "").replace(/\D/g, ""); }
           await fs.merge(`waInbox/${from}`, rec);
           if (who.user) await fs.merge(`users/${who.user.id}`, { waPhone: from, waOk: now, waRole: who.role });
-          const reply = await botReply(env, fs, from, text, who, prev, now).catch(() => "");
-          if (reply) { const r = await sendWAText(env, from, reply); if (r.ok) await fs.merge(`waInbox/${from}`, { welcomed: true, replied: now }); }
+          const reply = await botReply(env, fs, from, text, who, prev, now).catch(e => { console.log("bot error", e && e.message); return ""; });
+          if (reply) { const r = await deliverWA(env, from, reply, fetch, pid); if (r.ok) await fs.merge(`waInbox/${from}`, { welcomed: true, replied: now }); }
         }
       } catch (e) {}
       return json({ ok: true });
