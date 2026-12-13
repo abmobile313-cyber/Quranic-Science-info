@@ -35,7 +35,7 @@ const STATUS = { pending: ["Intezaar", "warn"], accepted: ["Partner aa raha hai"
 /* ---------- icons (Lucide-style strokes) ---------- */
 const P = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L2 10l8-8z" transform="scale(.9) translate(1 1)"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   scale: '<path d="M12 3v18M5 21h14M7 7h10M7 7l-3 7a3 3 0 0 0 6 0zM17 7l-3 7a3 3 0 0 0 6 0z"/>',
   bank: '<path d="M3 10h18L12 4zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/>',
@@ -94,11 +94,11 @@ const errMsg = e => { const m = String(e && (e.message || e)); if (/permission|i
 
 /* ---------- floor plan presets ---------- */
 const PLANS = {
-  "1rk": { w: 22, h: 16, rooms: [{ n: "Room", x: 0, y: 0, w: 14, h: 16, c: "#5b4636" }, { n: "Kitchen", x: 14, y: 0, w: 8, h: 9, c: "#3e5a55" }, { n: "Bath", x: 14, y: 9, w: 8, h: 7, c: "#3c4a66" }] },
-  "1bhk": { w: 30, h: 22, rooms: [{ n: "Hall", x: 0, y: 0, w: 16, h: 13, c: "#5b4636" }, { n: "Bedroom", x: 16, y: 0, w: 14, h: 13, c: "#4d3a52" }, { n: "Kitchen", x: 0, y: 13, w: 11, h: 9, c: "#3e5a55" }, { n: "Bath", x: 11, y: 13, w: 7, h: 9, c: "#3c4a66" }, { n: "Balcony", x: 18, y: 13, w: 12, h: 9, c: "#4d5a3a" }] },
-  "2bhk": { w: 38, h: 28, rooms: [{ n: "Hall", x: 0, y: 0, w: 18, h: 15, c: "#5b4636" }, { n: "Bedroom 1", x: 18, y: 0, w: 20, h: 13, c: "#4d3a52" }, { n: "Kitchen", x: 0, y: 15, w: 12, h: 13, c: "#3e5a55" }, { n: "Bedroom 2", x: 18, y: 13, w: 20, h: 15, c: "#523a3f" }, { n: "Bath", x: 12, y: 15, w: 6, h: 8, c: "#3c4a66" }, { n: "WC", x: 12, y: 23, w: 6, h: 5, c: "#3c4a66" }] },
-  "3bhk": { w: 46, h: 32, rooms: [{ n: "Hall", x: 0, y: 0, w: 20, h: 16, c: "#5b4636" }, { n: "Dining", x: 20, y: 0, w: 12, h: 16, c: "#5e4a30" }, { n: "Master Bed", x: 32, y: 0, w: 14, h: 16, c: "#4d3a52" }, { n: "Kitchen", x: 0, y: 16, w: 13, h: 16, c: "#3e5a55" }, { n: "Bedroom 2", x: 13, y: 16, w: 14, h: 16, c: "#523a3f" }, { n: "Bath", x: 27, y: 16, w: 7, h: 9, c: "#3c4a66" }, { n: "Bedroom 3", x: 34, y: 16, w: 12, h: 16, c: "#3f3a55" }, { n: "WC", x: 27, y: 25, w: 7, h: 7, c: "#3c4a66" }] },
-  "shop": { w: 24, h: 14, rooms: [{ n: "Shop Floor", x: 0, y: 0, w: 18, h: 14, c: "#5e4a30" }, { n: "Store", x: 18, y: 0, w: 6, h: 9, c: "#3e5a55" }, { n: "WC", x: 18, y: 9, w: 6, h: 5, c: "#3c4a66" }] }
+  "1rk": { w: 22, h: 16, rooms: [{ n: "Room", x: 0, y: 0, w: 14, h: 16, c: "#2b7a99" }, { n: "Kitchen", x: 14, y: 0, w: 8, h: 9, c: "#2a8a7c" }, { n: "Bath", x: 14, y: 9, w: 8, h: 7, c: "#3d5f9c" }] },
+  "1bhk": { w: 30, h: 22, rooms: [{ n: "Hall", x: 0, y: 0, w: 16, h: 13, c: "#2b7a99" }, { n: "Bedroom", x: 16, y: 0, w: 14, h: 13, c: "#4a5aa0" }, { n: "Kitchen", x: 0, y: 13, w: 11, h: 9, c: "#2a8a7c" }, { n: "Bath", x: 11, y: 13, w: 7, h: 9, c: "#3d5f9c" }, { n: "Balcony", x: 18, y: 13, w: 12, h: 9, c: "#4f8a62" }] },
+  "2bhk": { w: 38, h: 28, rooms: [{ n: "Hall", x: 0, y: 0, w: 18, h: 15, c: "#2b7a99" }, { n: "Bedroom 1", x: 18, y: 0, w: 20, h: 13, c: "#4a5aa0" }, { n: "Kitchen", x: 0, y: 15, w: 12, h: 13, c: "#2a8a7c" }, { n: "Bedroom 2", x: 18, y: 13, w: 20, h: 15, c: "#7b5a82" }, { n: "Bath", x: 12, y: 15, w: 6, h: 8, c: "#3d5f9c" }, { n: "WC", x: 12, y: 23, w: 6, h: 5, c: "#3d5f9c" }] },
+  "3bhk": { w: 46, h: 32, rooms: [{ n: "Hall", x: 0, y: 0, w: 20, h: 16, c: "#2b7a99" }, { n: "Dining", x: 20, y: 0, w: 12, h: 16, c: "#a27c32" }, { n: "Master Bed", x: 32, y: 0, w: 14, h: 16, c: "#4a5aa0" }, { n: "Kitchen", x: 0, y: 16, w: 13, h: 16, c: "#2a8a7c" }, { n: "Bedroom 2", x: 13, y: 16, w: 14, h: 16, c: "#7b5a82" }, { n: "Bath", x: 27, y: 16, w: 7, h: 9, c: "#3d5f9c" }, { n: "Bedroom 3", x: 34, y: 16, w: 12, h: 16, c: "#58529b" }, { n: "WC", x: 27, y: 25, w: 7, h: 7, c: "#3d5f9c" }] },
+  "shop": { w: 24, h: 14, rooms: [{ n: "Shop Floor", x: 0, y: 0, w: 18, h: 14, c: "#a27c32" }, { n: "Store", x: 18, y: 0, w: 6, h: 9, c: "#2a8a7c" }, { n: "WC", x: 18, y: 9, w: 6, h: 5, c: "#3d5f9c" }] }
 };
 const DOCS = {
   rent: ["Aadhaar card (ID proof)", "PAN card", "2 passport size photo", "Police verification form (Leave & License ke saath)", "Registered Leave & License agreement (Maharashtra)", "Security deposit ki receipt", "Pichle makan-malik ka NOC (agar ho)"],
@@ -324,14 +324,42 @@ const app = () => $("#app");
 const role = () => !U ? null : (U.isAdmin && VIEW === "admin") ? "admin" : U.role;
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
 
+/* khidki: the arch window hero. A night skyline whose windows switch on once, then a glass plate holds the words. */
+function skyline() {
+  let sd = 20241213; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const W = 360, H = 300; let svg = "";
+  const layer = (fill, y0, minW, maxW, minH, maxH, lit, dome) => {
+    let x = -10;
+    while (x < W + 10) {
+      const w = Math.round(minW + rnd() * (maxW - minW)), h = Math.round(minH + rnd() * (maxH - minH)), top = H - h;
+      svg += `<rect x="${x}" y="${top}" width="${w}" height="${h + 2}" fill="${fill}"/>`;
+      if (lit) for (let cy = top + 12; cy < H - 10; cy += 17) for (let cx = x + 7; cx < x + w - 8; cx += 13) if (rnd() < lit) svg += `<rect class="w" x="${cx}" y="${cy}" width="6" height="8" rx="1.2" style="animation-delay:${(0.35 + rnd() * 1.9).toFixed(2)}s"/>`;
+      x += w + (rnd() < .4 ? 3 : 0);
+    }
+    if (dome) { const dx = dome, dy = H - 150; svg += `<path d="M${dx - 34} ${H}V${dy + 34}A34 34 0 0 1 ${dx + 34} ${dy + 34}V${H}Z" fill="${fill}"/><rect x="${dx - 1.5}" y="${dy - 14}" width="3" height="16" fill="${fill}"/><rect x="${dx - 58}" y="${dy - 6}" width="7" height="${H - dy + 6}" fill="${fill}"/><path d="M${dx - 60} ${dy - 6}l5.5-14 5.5 14z" fill="${fill}"/><rect class="w" x="${dx - 5}" y="${dy + 46}" width="10" height="16" rx="5" style="animation-delay:1.4s"/>`; }
+  };
+  layer("#0e3f66", 0, 26, 42, 120, 215, 0);
+  layer("#08243f", 0, 28, 46, 90, 220, .36, 252);
+  layer("#030c16", 0, 30, 52, 50, 150, .55);
+  return `<svg class="sk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${svg}</svg>`;
+}
+const khidki = inner => `<section class="khidki"><div class="sky"></div><div class="stars"></div><i class="moon"></i>${skyline()}<div class="plate">${inner}</div></section>`;
+
 function topbar(extra = "") {
-  return `<div class="top"><div class="logo"><img src="icon-192.png" alt=""><div>${CFG.brand}<small>${CFG.by}</small></div></div><div class="sp"></div>${extra}${U ? `<button class="chip" id="meBtn">${ic("user")} ${esc(firstName(U.name) || "Account")}</button>` : ""}</div>`;
+  return `<div class="top"><div class="logo"><img src="icon-192.png" alt=""><div>${CFG.brand}<small>${CFG.by}</small></div></div><div class="sp"></div>${api && api.mode === "demo" && !U ? `<span class="chip cyan demo">Demo</span>` : ""}${extra}${U ? `<button class="chip" id="meBtn">${ic("user")} ${esc(firstName(U.name) || "Account")}</button>` : ""}</div>`;
 }
 function setNav(items, cur) {
   const n = $("#nav"); if (!items) { n.hidden = true; return; }
   n.hidden = false;
-  $("#navIn").innerHTML = items.map(([h, l, i]) => `<a href="${h}" class="${cur === h.split("/")[1] ? "on" : ""}">${ic(i)}${l}</a>`).join("");
+  $("#navIn").innerHTML = `<i class="lens" id="lens"></i>` + items.map(([h, l, i]) => `<a href="${h}" class="${cur === h.split("/")[1] ? "on" : ""}">${ic(i)}${l}</a>`).join("");
+  placeLens();
 }
+function placeLens() {
+  const on = document.querySelector("#navIn a.on"), lens = $("#lens"); if (!lens) return;
+  if (!on) { lens.style.width = "0"; return; }
+  lens.style.width = on.offsetWidth + "px"; lens.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+addEventListener("resize", placeLens);
 const NAVS = {
   customer: [["#/home", "Home", "home"], ["#/props", "Ghar", "grid"], ["#/book", "Service", "wrench"], ["#/bookings", "Bookings", "list"]],
   partner: [["#/leads", "Leads", "bolt"], ["#/jobs", "Mere kaam", "list"], ["#/wallet", "Wallet", "wallet"], ["#/profile", "Profile", "user"]],
@@ -360,18 +388,15 @@ document.addEventListener("click", e => { if (e.target.closest("#meBtn")) accoun
 function viewLogin() {
   const demo = api.mode === "demo";
   app().innerHTML = topbar() + `
-  <div class="glass hero"><span class="chip gold">${ic("shield")} Verified partners · Bill + Warranty</span>
-    <h1>Ghar dhoondo, kaam karwao.<br><span style="color:var(--gold2)">Bharose ke saath.</span></h1>
-    <p class="mut">Rent ya kharid ke liye ghar 3D floor plan aur video ke saath dekhein. Plumber, electrician, lawyer, loan agent, sab ek app mein.</p>
-    <div class="tiles">${SERVICE_CATS.slice(0, 3).map(k => `<div class="tile">${ic(CATS[k].ic)}<b>${CATS[k].n}</b><span>${CATS[k].d}</span></div>`).join("")}</div>
-  </div>
+  ${khidki(`<h1>Ghar dhoondo,<br>kaam karwao.</h1><p class="lead soft">Bharose ke saath.</p><p class="lead">Rent ya kharid ke liye ghar 3D plan aur video ke saath dekhein. Plumber, electrician, lawyer, loan agent, sab ek app mein.</p>`)}
+  <div class="trust"><span class="chip gold">${ic("shield")} Verified</span><span class="chip cyan">${ic("file")} Pakka bill</span><span class="chip ok">${ic("check")} ${CFG.warrantyDays} din warranty</span></div>
   <div class="glass card">
     ${demo ? `<h3>Demo dekhein (koi login nahi)</h3><p class="mut sm">Har role ka poora app chala kar dekh sakte hain. Data sirf is phone par rehta hai.</p>
       <div class="grid2" style="margin-top:10px">
         <button class="btn pri" data-demo="customer">${ic("user")} Customer</button>
         <button class="btn cy" data-demo="partner">${ic("wrench")} Partner (Plumber)</button>
         <button class="btn" data-demo="electrician">${ic("bolt")} Partner (Electrician)</button>
-        <button class="btn mar" data-demo="admin">${ic("shield")} Admin</button>
+        <button class="btn" data-demo="admin">${ic("shield")} Admin</button>
       </div>` : `
       <h3>Login karein</h3><p class="mut sm">Pehli baar? Wahi button se account ban jayega.</p>
       <button class="btn pri full" id="gBtn" style="margin-top:10px">${ic("user")} Google se login</button>
@@ -433,12 +458,12 @@ function planOf(p) { if (p.planJson) { try { return JSON.parse(p.planJson); } ca
 function drawPlan(cv, plan) {
   const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = (r.width || 320), H = (r.height || 150);
   cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
-  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#22101a"); bg.addColorStop(1, "#0d171a"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#0b2540"); bg.addColorStop(1, "#050d18"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   if (!plan) return;
-  const pad = 16, s = Math.min((W - pad * 2) / plan.w, (H - pad * 2) / plan.h), ox = (W - plan.w * s) / 2, oy = (H - plan.h * s) / 2;
+  const pad = 16, bp = cv.closest(".pcard") ? 60 : 0, s = Math.min((W - pad * 2) / plan.w, (H - pad * 2 - bp) / plan.h), ox = (W - plan.w * s) / 2, oy = (H - bp - plan.h * s) / 2 + 4;
   plan.rooms.forEach(rm => {
-    g.fillStyle = rm.c || "#4a3a40"; g.globalAlpha = .85; g.fillRect(ox + rm.x * s, oy + rm.y * s, rm.w * s, rm.h * s); g.globalAlpha = 1;
-    g.strokeStyle = "rgba(240,207,124,.9)"; g.lineWidth = 2; g.strokeRect(ox + rm.x * s, oy + rm.y * s, rm.w * s, rm.h * s);
+    g.fillStyle = rm.c || "#35607e"; g.globalAlpha = .85; g.fillRect(ox + rm.x * s, oy + rm.y * s, rm.w * s, rm.h * s); g.globalAlpha = 1;
+    g.strokeStyle = "rgba(246,213,138,.9)"; g.lineWidth = 2; g.strokeRect(ox + rm.x * s, oy + rm.y * s, rm.w * s, rm.h * s);
     g.fillStyle = "rgba(255,245,230,.92)"; g.font = "600 " + Math.max(9, Math.min(12, rm.w * s / 7)) + "px Outfit,system-ui"; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(rm.n, ox + (rm.x + rm.w / 2) * s, oy + (rm.y + rm.h / 2) * s - 6);
     g.fillStyle = "rgba(255,245,230,.6)"; g.font = "10px Outfit,system-ui"; g.fillText(rm.w + "×" + rm.h + " ft", ox + (rm.x + rm.w / 2) * s, oy + (rm.y + rm.h / 2) * s + 8);
@@ -451,15 +476,15 @@ async function view3D(host, plan) {
   const T = window.THREE; if (!host.isConnected) return; host.innerHTML = "";
   const W = host.clientWidth, H = host.clientHeight;
   const rd = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); rd.setPixelRatio(Math.min(2, devicePixelRatio)); rd.setSize(W, H); rd.shadowMap.enabled = true; host.appendChild(rd.domElement);
-  const sc = new T.Scene(); sc.background = new T.Color(0x0d0a0c); sc.fog = new T.Fog(0x0d0a0c, 90, 180);
+  const sc = new T.Scene(); sc.background = new T.Color(0x06101a); sc.fog = new T.Fog(0x06101a, 90, 180);
   const cam = new T.PerspectiveCamera(42, W / H, .5, 500);
   const cx = plan.w / 2, cz = plan.h / 2, span = Math.max(plan.w, plan.h);
   cam.position.set(cx + span * .55, span * .95, cz + span * 1.05);
-  sc.add(new T.HemisphereLight(0xfff3e0, 0x221018, .75));
-  const sun = new T.DirectionalLight(0xffe2b0, .85); sun.position.set(cx - 30, 60, cz - 20); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  sc.add(new T.HemisphereLight(0xe3f4ff, 0x0a1a2c, .8));
+  const sun = new T.DirectionalLight(0xffe0a8, .85); sun.position.set(cx - 30, 60, cz - 20); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60 }); sun.target.position.set(cx, 0, cz); sc.add(sun, sun.target);
-  const ground = new T.Mesh(new T.PlaneGeometry(span * 4, span * 4), new T.MeshStandardMaterial({ color: 0x140d10, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -.05, cz); ground.receiveShadow = true; sc.add(ground);
-  const wallM = new T.MeshStandardMaterial({ color: 0xf1e6d6, roughness: .85 }), trim = new T.MeshStandardMaterial({ color: 0xd4a94e, metalness: .6, roughness: .35 });
+  const ground = new T.Mesh(new T.PlaneGeometry(span * 4, span * 4), new T.MeshStandardMaterial({ color: 0x081522, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -.05, cz); ground.receiveShadow = true; sc.add(ground);
+  const wallM = new T.MeshStandardMaterial({ color: 0xe6edf2, roughness: .85 }), trim = new T.MeshStandardMaterial({ color: 0xe3aa3c, metalness: .6, roughness: .35 });
   const WH = 3.2, WT = .35;
   const wall = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1); if (len < .2) return;
@@ -469,13 +494,13 @@ async function view3D(host, plan) {
   };
   const label = (txt, x, z) => {
     const c = document.createElement("canvas"); c.width = 256; c.height = 64; const g = c.getContext("2d");
-    g.fillStyle = "rgba(20,12,14,.78)"; g.beginPath(); if (g.roundRect) g.roundRect(8, 8, 240, 48, 24); else g.rect(8, 8, 240, 48); g.fill();
-    g.fillStyle = "#f0cf7c"; g.font = "600 26px Outfit,system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 128, 33);
+    g.fillStyle = "rgba(4,10,18,.8)"; g.beginPath(); if (g.roundRect) g.roundRect(8, 8, 240, 48, 24); else g.rect(8, 8, 240, 48); g.fill();
+    g.fillStyle = "#f6d58a"; g.font = "600 26px Outfit,system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 128, 33);
     const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); s.scale.set(6.4, 1.6, 1); s.position.set(x, WH + 2.2, z); sc.add(s);
   };
   const edges = new Set();
   plan.rooms.forEach(r => {
-    const f = new T.Mesh(new T.BoxGeometry(r.w - .05, .1, r.h - .05), new T.MeshStandardMaterial({ color: new T.Color(r.c || "#5b4636"), roughness: .7 }));
+    const f = new T.Mesh(new T.BoxGeometry(r.w - .05, .1, r.h - .05), new T.MeshStandardMaterial({ color: new T.Color(r.c || "#2b7a99"), roughness: .7 }));
     f.position.set(r.x + r.w / 2, .05, r.y + r.h / 2); f.receiveShadow = true; sc.add(f);
     [[r.x, r.y, r.x + r.w, r.y], [r.x + r.w, r.y, r.x + r.w, r.y + r.h], [r.x, r.y + r.h, r.x + r.w, r.y + r.h], [r.x, r.y, r.x, r.y + r.h]].forEach(e => {
       const k = e.map(v => v.toFixed(1)).join(","); if (edges.has(k)) return; edges.add(k); wall(...e);
@@ -501,10 +526,9 @@ function propCard(p) {
 function paintPlans(root, list) { root.querySelectorAll("canvas[data-plan]").forEach(cv => { const p = list.find(x => x.id === cv.dataset.plan); drawPlan(cv, p && planOf(p)); }); root.querySelectorAll("[data-p]").forEach(el => el.onclick = () => go("#/prop/" + el.dataset.p)); }
 async function viewHome() {
   app().innerHTML = topbar() + `
-  <div class="glass hero"><span class="chip gold">${ic("shield")} Verified · Bill · ${CFG.warrantyDays} din warranty</span>
-    <h1>Assalamu Alaikum, ${esc(firstName(U.name))}</h1><p class="mut" style="margin:0">Aaj kya chahiye? Ghar ya koi kaam?</p>
-    <div class="tiles">${SERVICE_CATS.map(k => `<div class="tile" data-c="${k}">${ic(CATS[k].ic)}<b>${CATS[k].n}</b><span>${CATS[k].d}</span></div>`).join("")}<div class="tile" data-go="#/props">${ic("home")}<b>Ghar dekhein</b><span>Rent / Buy</span></div></div></div>
-  <div class="row" style="margin-top:18px"><h2 class="grow" style="margin:0">Naye ghar</h2><a href="#/props" class="sm">Sab dekhein →</a></div>
+  ${khidki(`<div class="hi">Assalamu Alaikum</div><h1>${esc(firstName(U.name))}</h1><p class="lead">Aaj kya chahiye? Ghar ya koi kaam?</p>`)}
+  <div class="doors"><div class="door main" data-go="#/props"><div class="ico">${ic("home")}</div><b>Ghar dekhein</b><span>Rent aur Buy</span></div>${SERVICE_CATS.map(k => `<div class="door" data-c="${k}"><div class="ico">${ic(CATS[k].ic)}</div><b>${CATS[k].n}</b><span>${CATS[k].d}</span></div>`).join("")}</div>
+  <div class="row" style="margin-top:26px"><h2 class="grow" style="margin:0">Naye ghar</h2><a href="#/props" class="sm">Sab dekhein</a></div>
   <div id="hl"><div class="spin"></div></div>
   <div class="glass card row">${ic("lock", "lg")}<div class="sm mut">Aapka number aur address sirf usi partner ko dikhta hai jo aapka kaam accept kare. Kaam ke baad official bill aur ${CFG.warrantyDays} din ki service warranty milti hai.</div></div>`;
   app().querySelectorAll("[data-c]").forEach(t => t.onclick = () => go("#/book/" + t.dataset.c));
@@ -657,9 +681,9 @@ async function invoicePDF(inv) {
   const { jsPDF } = window.jspdf, d = new jsPDF({ unit: "pt", format: "a4" }), W = 595;
   const logo = await new Promise(ok => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); c.width = c.height = 128; c.getContext("2d").drawImage(i, 0, 0, 128, 128); ok(c.toDataURL("image/png")); }; i.onerror = () => ok(null); i.src = "icon-192.png"; });
   const money = n => "Rs. " + Number(n).toLocaleString("en-IN");
-  d.setFillColor(20, 11, 14); d.rect(0, 0, W, 120, "F"); d.setFillColor(212, 169, 78); d.rect(0, 120, W, 4, "F");
+  d.setFillColor(5, 14, 26); d.rect(0, 0, W, 120, "F"); d.setFillColor(227, 170, 60); d.rect(0, 120, W, 4, "F");
   if (logo) d.addImage(logo, "PNG", 40, 32, 56, 56);
-  d.setTextColor(240, 207, 124); d.setFont("helvetica", "bold"); d.setFontSize(24); d.text(CFG.brand, 110, 62);
+  d.setTextColor(246, 213, 138); d.setFont("helvetica", "bold"); d.setFontSize(24); d.text(CFG.brand, 110, 62);
   d.setTextColor(200, 190, 180); d.setFont("helvetica", "normal"); d.setFontSize(10); d.text(CFG.by + "  |  quranicscience.info/ghar  |  +91 92725 27913", 110, 80);
   d.setTextColor(255, 255, 255); d.setFont("helvetica", "bold"); d.setFontSize(13); d.text("SERVICE INVOICE", W - 40, 52, { align: "right" });
   d.setFont("helvetica", "normal"); d.setFontSize(11); d.text("No. " + inv.number, W - 40, 70, { align: "right" }); d.text("Date: " + day(inv.createdAt), W - 40, 86, { align: "right" });
@@ -669,7 +693,7 @@ async function invoicePDF(inv) {
   kv("Service", (CATS[inv.category] || {}).n || "Property", 40); kv("Partner phone", inv.partnerPhone, 300); y += 60;
   d.setFillColor(246, 240, 230); d.rect(40, y, W - 80, 28, "F"); d.setTextColor(30, 24, 26); d.setFontSize(10); d.setFont("helvetica", "bold"); d.text("Description", 52, y + 18); d.text("Amount", W - 52, y + 18, { align: "right" }); y += 46;
   d.setFont("helvetica", "normal"); d.setFontSize(11); const lines = d.splitTextToSize(inv.description + (inv.note ? "\nWork done: " + inv.note : ""), 360); d.text(lines, 52, y); d.text(money(inv.amount), W - 52, y, { align: "right" }); y += lines.length * 14 + 20;
-  d.setDrawColor(212, 169, 78); d.setLineWidth(1); d.line(40, y, W - 40, y); y += 26;
+  d.setDrawColor(227, 170, 60); d.setLineWidth(1); d.line(40, y, W - 40, y); y += 26;
   d.setFont("helvetica", "bold"); d.setFontSize(15); d.text("Total", 52, y); d.text(money(inv.amount), W - 52, y, { align: "right" }); y += 46;
   const till = inv.createdAt + inv.warrantyDays * 864e5;
   d.setFillColor(225, 247, 236); d.setDrawColor(60, 180, 120); d.roundedRect(40, y, W - 80, 68, 10, 10, "FD");
@@ -767,7 +791,7 @@ function billSheet(b) {
   });
 }
 function viewWallet() {
-  app().innerHTML = topbar() + `<div class="glass hero"><div class="mut sm">Wallet balance</div><div class="price" style="font-size:38px" id="bal">…</div><p class="mut sm" style="margin:0">Har lead accept karne par fee isi se katti hai.<span id="fee"></span></p>
+  app().innerHTML = topbar() + `<div class="glass card" style="padding:20px"><div class="mut sm">Wallet balance</div><div class="price" style="font-size:38px" id="bal">…</div><p class="mut sm" style="margin:0">Har lead accept karne par fee isi se katti hai.<span id="fee"></span></p>
     <div class="grid2" style="margin-top:14px">${[200, 500, 1000, 2000].map(a => `<button class="btn ${a === 500 ? "pri" : ""}" data-r="${a}">${rs(a)}</button>`).join("")}</div>
     <p class="sm mut" style="margin:10px 0 0">Amount dabane par WhatsApp khulega. UPI se payment bhej kar screenshot bhejein, admin wallet mein jod dega.</p></div>
     <h2>Hisaab</h2><div id="tl"><div class="spin"></div></div>`;
@@ -890,7 +914,7 @@ function viewABookings() {
   const qs = new URLSearchParams(location.search);
   const wantDemo = qs.has("demo") || !CFG.live;
   try { api = wantDemo ? LocalAPI() : await FirebaseAPI(); } catch (e) { console.warn(e); api = LocalAPI(); }
-  if (api.mode === "demo") document.body.insertAdjacentHTML("beforeend", '<div class="demo">DEMO MODE</div>');
+ 
   VIEW = sessionStorage.getItem("gs_view") || "admin";
   let first = true;
   api.init(u => { const wasIn = !!U; U = u; if (!wasIn && U && !first) location.hash = ""; first = false; route(); });
