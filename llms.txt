@@ -23,6 +23,13 @@ Students learn in live Zoom classes with recordings, answer 3 questions after ea
 - [Contact](https://quranicscience.info/contact.html): WhatsApp, email and social links
 - [Home](https://quranicscience.info/): app-style website with login, classes, student reviews and certificates
 
+## Free apps
+
+- [Fahmul Quraan](https://quranicscience.info/fahm/): understand the Quran word by word, with a story visual for each word, 15-line and 13-line Hafizi mushaf mode, Hafiz mode, many qaris and translations. Android APK: https://quranicscience.info/download/Fahm.apk
+- [Noorani Qaida](https://quranicscience.info/qaida/): learn Arabic letters takhti by takhti with tap-to-hear words and a mic check. Android APK: https://quranicscience.info/download/NooraniQaida.apk
+- [Deen Saathi](https://quranicscience.info/deen-saathi/): everyday Islamic companion with prayer times, Quran reading mode, verse of the day and qaza tracker; no login, no ads. Open the app: https://quranicscience.info/daai/
+- We plan to list these apps on the Google Play Store and the App Store; supporters can help from the Support section on the home page.
+
 ## Policies
 
 - [Privacy policy](https://quranicscience.info/privacy.html)
