@@ -1,5 +1,5 @@
 /* Ghar Saathi service worker: app shell offline, network-first for code so updates land fast */
-const V = "gs-v2", SHELL = ["./", "index.html", "app.js?v=2", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const V = "gs-v3", SHELL = ["./", "index.html", "app.js?v=3", "fx.js", "money.js", "legal.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

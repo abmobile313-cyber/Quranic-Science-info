@@ -1,7 +1,11 @@
-/* Ghar Saathi by Quranic Science
+/* Ghar Saathi
    One PWA, three roles: customer, partner, admin.
    Data: Firebase (live) or a local sandbox (demo). Same screens for both.
    Admin accounts are listed in Firestore doc gs_config/admins (field: emails), not in this file. */
+
+import { sfx, sound, wireSounds, countUp, rollAll, burst, celebrate, wireTilt } from "./fx.js";
+import { commission, commissionNote, mergeComm, PACKS, CUSTOM_PACK, DEF_COMM } from "./money.js";
+import { LEGAL, defaultsFor, validate, calcFees, buildDraft, draftHTML, draftPDF, inWords } from "./legal.js";
 
 const CFG = {
   live: false, // turns true once the gs_* rules are published in Firebase (see firestore-ghar.rules)
@@ -15,7 +19,7 @@ const CFG = {
   },
   wa: "919272527913",
   brand: "Ghar Saathi",
-  by: "by Quranic Science",
+  by: "Property · Services · Legal",
   warrantyDays: 15
 };
 const FBV = "10.12.2";
@@ -30,7 +34,8 @@ const CATS = {
 };
 const SERVICE_CATS = Object.keys(CATS).filter(k => !CATS[k].hidden);
 const DEFAULT_FEES = { plumber: 30, electrician: 30, lawyer: 99, loan_agent: 99, documentation: 49, property: 149 };
-const STATUS = { pending: ["Intezaar", "warn"], accepted: ["Partner aa raha hai", "cyan"], completed: ["Kaam pura", "ok"], cancelled: ["Cancel", "bad"] };
+const STATUS = { pending: ["Pending", "warn"], accepted: ["Partner assigned", "cyan"], completed: ["Done", "ok"], cancelled: ["Cancelled", "bad"] };
+const LSTEPS = [["sent", "Bheja"], ["reviewing", "Lawyer check"], ["ready", "E-stamp"], ["signed", "Sign"], ["done", "Done"]];
 
 /* ---------- icons (Lucide-style strokes) ---------- */
 const P = {
@@ -65,7 +70,18 @@ const P = {
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/>',
   dl2: '<path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 3v12M7 10l5 5 5-5"/>',
-  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
+  sound: '<path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  soundoff: '<path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/>',
+  stamp: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+  send: '<path d="m22 2-11 11M22 2l-7 20-4-9-9-4z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  heart: '<path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 0 0-7.4 7.4L12 21.8l8.8-8.8a5.2 5.2 0 0 0 0-7.4z"/>',
+  calc: '<rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/>',
+  share: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="m8.6 10.6 6.8-3.2M8.6 13.4l6.8 3.2"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>'
 };
 const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${P[n] || ""}</svg>`;
 
@@ -80,25 +96,31 @@ const uid8 = () => Math.random().toString(36).slice(2, 10) + Date.now().toString
 const firstName = n => String(n || "").trim().split(/\s+/)[0] || "Customer";
 const invNo = (bid, t) => { const d = new Date(t || Date.now()); return "GS-" + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") + "-" + bid.replace(/[^a-z0-9]/gi, "").slice(0, 5).toUpperCase(); };
 let toastT;
-function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); }
+const NEG = /nahi|galat|error|kam hai|likhein|chunein|ijazat|zaroori|nahin|sahi|cancel|fail|pehle/i;
+function toast(m) { const t = $("#toast"), bad = NEG.test(m); t.textContent = m; t.classList.toggle("err", bad); t.classList.add("on"); (bad ? sfx.err : sfx.pop)(); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2800); }
 function sheet(html, onMount) {
   const w = document.createElement("div"); w.className = "sheet";
   w.innerHTML = `<div class="bx">${html}</div>`;
   w.addEventListener("click", e => { if (e.target === w || e.target.closest("[data-close]")) w.remove(); });
-  document.body.appendChild(w); onMount && onMount(w.querySelector(".bx"), () => w.remove());
+  document.body.appendChild(w); sfx.whoosh(); onMount && onMount(w.querySelector(".bx"), () => w.remove());
   return w;
 }
 const waLink = (num, msg) => `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
 const loadScript = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+const isDark = () => document.documentElement.dataset.theme === "dark";
+function applyTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem("gs_theme", t); } catch { } const m = document.getElementById("tc"); if (m) m.content = t === "dark" ? "#070b16" : "#e8edf7"; }
+const favs = () => { try { return JSON.parse(localStorage.getItem("gs_fav") || "[]"); } catch { return []; } };
+const setFav = (id, on) => { const a = favs().filter(x => x !== id); if (on) a.push(id); try { localStorage.setItem("gs_fav", JSON.stringify(a)); } catch { } };
+let COMM = mergeComm(null);
 const errMsg = e => { const m = String(e && (e.message || e)); if (/permission|insufficient/i.test(m)) return "Ijazat nahi mili (permission)."; return m.replace(/^Firebase:\s*/, ""); };
 
 /* ---------- floor plan presets ---------- */
 const PLANS = {
-  "1rk": { w: 22, h: 16, rooms: [{ n: "Room", x: 0, y: 0, w: 14, h: 16, c: "#2b7a99" }, { n: "Kitchen", x: 14, y: 0, w: 8, h: 9, c: "#2a8a7c" }, { n: "Bath", x: 14, y: 9, w: 8, h: 7, c: "#3d5f9c" }] },
-  "1bhk": { w: 30, h: 22, rooms: [{ n: "Hall", x: 0, y: 0, w: 16, h: 13, c: "#2b7a99" }, { n: "Bedroom", x: 16, y: 0, w: 14, h: 13, c: "#4a5aa0" }, { n: "Kitchen", x: 0, y: 13, w: 11, h: 9, c: "#2a8a7c" }, { n: "Bath", x: 11, y: 13, w: 7, h: 9, c: "#3d5f9c" }, { n: "Balcony", x: 18, y: 13, w: 12, h: 9, c: "#4f8a62" }] },
-  "2bhk": { w: 38, h: 28, rooms: [{ n: "Hall", x: 0, y: 0, w: 18, h: 15, c: "#2b7a99" }, { n: "Bedroom 1", x: 18, y: 0, w: 20, h: 13, c: "#4a5aa0" }, { n: "Kitchen", x: 0, y: 15, w: 12, h: 13, c: "#2a8a7c" }, { n: "Bedroom 2", x: 18, y: 13, w: 20, h: 15, c: "#7b5a82" }, { n: "Bath", x: 12, y: 15, w: 6, h: 8, c: "#3d5f9c" }, { n: "WC", x: 12, y: 23, w: 6, h: 5, c: "#3d5f9c" }] },
-  "3bhk": { w: 46, h: 32, rooms: [{ n: "Hall", x: 0, y: 0, w: 20, h: 16, c: "#2b7a99" }, { n: "Dining", x: 20, y: 0, w: 12, h: 16, c: "#a27c32" }, { n: "Master Bed", x: 32, y: 0, w: 14, h: 16, c: "#4a5aa0" }, { n: "Kitchen", x: 0, y: 16, w: 13, h: 16, c: "#2a8a7c" }, { n: "Bedroom 2", x: 13, y: 16, w: 14, h: 16, c: "#7b5a82" }, { n: "Bath", x: 27, y: 16, w: 7, h: 9, c: "#3d5f9c" }, { n: "Bedroom 3", x: 34, y: 16, w: 12, h: 16, c: "#58529b" }, { n: "WC", x: 27, y: 25, w: 7, h: 7, c: "#3d5f9c" }] },
-  "shop": { w: 24, h: 14, rooms: [{ n: "Shop Floor", x: 0, y: 0, w: 18, h: 14, c: "#a27c32" }, { n: "Store", x: 18, y: 0, w: 6, h: 9, c: "#2a8a7c" }, { n: "WC", x: 18, y: 9, w: 6, h: 5, c: "#3d5f9c" }] }
+  "1rk": { w: 22, h: 16, rooms: [{ n: "Room", x: 0, y: 0, w: 14, h: 16, c: "#5b82f5" }, { n: "Kitchen", x: 14, y: 0, w: 8, h: 9, c: "#35b79a" }, { n: "Bath", x: 14, y: 9, w: 8, h: 7, c: "#4aa3df" }] },
+  "1bhk": { w: 30, h: 22, rooms: [{ n: "Hall", x: 0, y: 0, w: 16, h: 13, c: "#5b82f5" }, { n: "Bedroom", x: 16, y: 0, w: 14, h: 13, c: "#8f7fe8" }, { n: "Kitchen", x: 0, y: 13, w: 11, h: 9, c: "#35b79a" }, { n: "Bath", x: 11, y: 13, w: 7, h: 9, c: "#4aa3df" }, { n: "Balcony", x: 18, y: 13, w: 12, h: 9, c: "#5fbf8a" }] },
+  "2bhk": { w: 38, h: 28, rooms: [{ n: "Hall", x: 0, y: 0, w: 18, h: 15, c: "#5b82f5" }, { n: "Bedroom 1", x: 18, y: 0, w: 20, h: 13, c: "#8f7fe8" }, { n: "Kitchen", x: 0, y: 15, w: 12, h: 13, c: "#35b79a" }, { n: "Bedroom 2", x: 18, y: 13, w: 20, h: 15, c: "#c98ad8" }, { n: "Bath", x: 12, y: 15, w: 6, h: 8, c: "#4aa3df" }, { n: "WC", x: 12, y: 23, w: 6, h: 5, c: "#4aa3df" }] },
+  "3bhk": { w: 46, h: 32, rooms: [{ n: "Hall", x: 0, y: 0, w: 20, h: 16, c: "#5b82f5" }, { n: "Dining", x: 20, y: 0, w: 12, h: 16, c: "#f0a35e" }, { n: "Master Bed", x: 32, y: 0, w: 14, h: 16, c: "#8f7fe8" }, { n: "Kitchen", x: 0, y: 16, w: 13, h: 16, c: "#35b79a" }, { n: "Bedroom 2", x: 13, y: 16, w: 14, h: 16, c: "#c98ad8" }, { n: "Bath", x: 27, y: 16, w: 7, h: 9, c: "#4aa3df" }, { n: "Bedroom 3", x: 34, y: 16, w: 12, h: 16, c: "#7a8cf0" }, { n: "WC", x: 27, y: 25, w: 7, h: 7, c: "#4aa3df" }] },
+  "shop": { w: 24, h: 14, rooms: [{ n: "Shop Floor", x: 0, y: 0, w: 18, h: 14, c: "#f0a35e" }, { n: "Store", x: 18, y: 0, w: 6, h: 9, c: "#35b79a" }, { n: "WC", x: 18, y: 9, w: 6, h: 5, c: "#4aa3df" }] }
 };
 const DOCS = {
   rent: ["Aadhaar card (ID proof)", "PAN card", "2 passport size photo", "Police verification form (Leave & License ke saath)", "Registered Leave & License agreement (Maharashtra)", "Security deposit ki receipt", "Pichle makan-malik ka NOC (agar ho)"],
@@ -109,10 +131,10 @@ const DOCS = {
 function seed() {
   const now = Date.now(), H = 3600e3;
   const props = [
-    { id: "p1", title: "1BHK, Camp Road ke paas", type: "rent", price: 9000, bhk: "1bhk", sqft: 560, locality: "Deolali Camp", city: "Nashik", floor: "2nd of 4", furnish: "Semi-furnished", plan: "1bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.rent, live: true, createdAt: now - 50 * H },
-    { id: "p2", title: "2BHK Ready Possession, lift + parking", type: "buy", price: 4250000, bhk: "2bhk", sqft: 910, locality: "Nashik Road", city: "Nashik", floor: "5th of 7", furnish: "Unfurnished", plan: "2bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.buy, live: true, createdAt: now - 40 * H },
-    { id: "p3", title: "3BHK Premium, garden facing", type: "buy", price: 8900000, bhk: "3bhk", sqft: 1420, locality: "Gangapur Road", city: "Nashik", floor: "8th of 12", furnish: "Semi-furnished", plan: "3bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.buy, live: true, createdAt: now - 30 * H },
-    { id: "p4", title: "2BHK family flat, school ke paas", type: "rent", price: 14500, bhk: "2bhk", sqft: 880, locality: "Indira Nagar", city: "Nashik", floor: "3rd of 5", furnish: "Furnished", plan: "2bhk", video: "", model3d: "", builderId: "", docs: DOCS.rent, live: true, createdAt: now - 20 * H },
+    { id: "p1", title: "1BHK, Camp Road ke paas", type: "rent", price: 9000, bhk: "1bhk", sqft: 560, locality: "Deolali Camp", city: "Nashik", floor: "2nd of 4", furnish: "Semi-furnished", deposit: 27000, maint: 500, amen: "Lift,Parking,24x7 water,Security", plan: "1bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.rent, live: true, createdAt: now - 50 * H },
+    { id: "p2", title: "2BHK Ready Possession, lift + parking", type: "buy", price: 4250000, bhk: "2bhk", sqft: 910, locality: "Nashik Road", city: "Nashik", floor: "5th of 7", furnish: "Unfurnished", maint: 1200, amen: "Lift,Covered parking,Power backup,Garden,Gym", plan: "2bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.buy, live: true, createdAt: now - 40 * H },
+    { id: "p3", title: "3BHK Premium, garden facing", type: "buy", price: 8900000, bhk: "3bhk", sqft: 1420, locality: "Gangapur Road", city: "Nashik", floor: "8th of 12", furnish: "Semi-furnished", maint: 2400, amen: "Lift,2 parkings,Clubhouse,Pool,Security,Power backup", plan: "3bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.buy, live: true, createdAt: now - 30 * H },
+    { id: "p4", title: "2BHK family flat, school ke paas", type: "rent", price: 14500, bhk: "2bhk", sqft: 880, locality: "Indira Nagar", city: "Nashik", floor: "3rd of 5", furnish: "Furnished", deposit: 43500, maint: 800, amen: "Parking,24x7 water,Security", plan: "2bhk", video: "", model3d: "", builderId: "", docs: DOCS.rent, live: true, createdAt: now - 20 * H },
     { id: "p5", title: "1RK student/bachelor", type: "rent", price: 5500, bhk: "1rk", sqft: 300, locality: "Bhagur", city: "Nashik", floor: "1st of 2", furnish: "Unfurnished", plan: "1rk", video: "", model3d: "", builderId: "", docs: DOCS.rent, live: true, createdAt: now - 12 * H },
     { id: "p6", title: "Main road shop, 330 sq ft", type: "buy", price: 2600000, bhk: "shop", sqft: 330, locality: "Deolali Gaon", city: "Nashik", floor: "Ground", furnish: "Shutter + WC", plan: "shop", video: "", model3d: "", builderId: "", docs: DOCS.buy, live: true, createdAt: now - 6 * H },
     { id: "p7", title: "2BHK new project, RERA approved", type: "buy", price: 5100000, bhk: "2bhk", sqft: 960, locality: "Pathardi Phata", city: "Nashik", floor: "4th of 11", furnish: "Unfurnished", plan: "2bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.buy, live: true, createdAt: now - 3 * H }
@@ -123,32 +145,33 @@ function seed() {
     demo_p2: { uid: "demo_p2", name: "Demo Electrician", phone: "9800000003", city: "Nashik", role: "partner", createdAt: now - 70 * H },
     demo_p3: { uid: "demo_p3", name: "Adv. Demo Lawyer", phone: "9800000004", city: "Nashik", role: "partner", createdAt: now - 60 * H },
     demo_b1: { uid: "demo_b1", name: "Demo Builders", phone: "9800000005", city: "Nashik", role: "partner", createdAt: now - 60 * H },
-    demo_c2: { uid: "demo_c2", name: "Imran Shaikh", phone: "9800000011", city: "Nashik", role: "customer", createdAt: now - 10 * H },
-    demo_c3: { uid: "demo_c3", name: "Sameer Pathan", phone: "9800000012", city: "Nashik", role: "customer", createdAt: now - 9 * H },
+    demo_c2: { uid: "demo_c2", name: "Rohan Mehta", phone: "9800000011", city: "Nashik", role: "customer", createdAt: now - 10 * H },
+    demo_c3: { uid: "demo_c3", name: "Neha Joshi", phone: "9800000012", city: "Nashik", role: "customer", createdAt: now - 9 * H },
     demo_admin: { uid: "demo_admin", name: "Admin", phone: "9272527913", city: "Nashik", role: "customer", createdAt: now - 99 * H }
   };
   const partners = {
     demo_p1: { uid: "demo_p1", name: "Demo Plumber", category: "plumber", area: "Deolali Camp, Nashik Road", bio: "12 saal ka tajurba. Leakage, nal, tank fitting.", introVideo: "", wallet: 100, verified: true, blocked: false, jobs: 0, createdAt: now - 80 * H },
     demo_p2: { uid: "demo_p2", name: "Demo Electrician", category: "electrician", area: "Indira Nagar, Cidco", bio: "House wiring, MCB, inverter.", introVideo: "", wallet: 60, verified: true, blocked: false, jobs: 0, createdAt: now - 70 * H },
-    demo_p3: { uid: "demo_p3", name: "Adv. Demo Lawyer", category: "lawyer", area: "Nashik court", bio: "Property aur agreement matters.", introVideo: "", wallet: 0, verified: false, blocked: false, jobs: 0, createdAt: now - 60 * H },
+    demo_p3: { uid: "demo_p3", name: "Adv. Demo Lawyer", category: "lawyer", area: "Nashik court", bio: "Property aur agreement matters.", introVideo: "", wallet: 300, verified: true, blocked: false, jobs: 0, createdAt: now - 60 * H },
     demo_b1: { uid: "demo_b1", name: "Demo Builders", category: "builder", area: "Nashik", bio: "Residential projects.", introVideo: "", wallet: 500, verified: true, blocked: false, jobs: 0, createdAt: now - 60 * H }
   };
   const bookings = {}, contacts = {};
-  const mk = (id, cust, cat, desc, loc, inH) => {
-    bookings[id] = { id, customerId: cust, customerName: firstName(users[cust].name), kind: "service", category: cat, description: desc, locality: loc, scheduledTime: now + inH * H, status: "pending", partnerId: null, targetPartner: "", leadFee: DEFAULT_FEES[cat], createdAt: now - 2 * H };
+  const mk = (id, cust, cat, desc, loc, inH, est, pack) => {
+    bookings[id] = { id, customerId: cust, customerName: firstName(users[cust].name), kind: "service", category: cat, description: desc, locality: loc, scheduledTime: now + inH * H, status: "pending", partnerId: null, targetPartner: "", pack, est, leadFee: commission(est), createdAt: now - 2 * H };
     contacts[id] = { name: users[cust].name, phone: users[cust].phone, address: "Flat 4, Example Society, " + loc + ", Nashik" };
   };
-  mk("b1", "demo_c2", "plumber", "Kitchen sink ke neeche se paani tapak raha hai.", "Deolali Camp", 5);
-  mk("b2", "demo_c3", "plumber", "Bathroom ka nal badalna hai, 2 pieces.", "Nashik Road", 20);
-  mk("b3", "demo_c2", "electrician", "Hall ka fan awaaz kar raha hai aur MCB baar baar gir raha hai.", "Indira Nagar", 8);
-  return { v: 1, users, partners, props, bookings, contacts, txns: [], invoices: {}, fees: { ...DEFAULT_FEES } };
+  mk("b1", "demo_c2", "plumber", "Kitchen sink ke neeche se paani tapak raha hai.", "Deolali Camp", 5, 499, "pl_leak");
+  mk("b2", "demo_c3", "plumber", "Bathroom ka nal badalna hai, 2 pieces.", "Nashik Road", 20, 598, "pl_tap");
+  mk("b3", "demo_c2", "electrician", "Hall ka fan awaaz kar raha hai aur MCB baar baar gir raha hai.", "Indira Nagar", 8, 1298, "el_fan");
+  mk("b4", "demo_c3", "electrician", "Poore ghar ki wiring ka safety check.", "Gangapur Road", 30, 1499, "el_house");
+  return { v: 2, users, partners, props, bookings, contacts, drafts: {}, comm: mergeComm(null), txns: [], invoices: {}, fees: { ...DEFAULT_FEES } };
 }
 
 /* ---------- Local (demo) API ---------- */
 function LocalAPI() {
-  const KEY = "gs_demo_v1";
+  const KEY = "gs_demo_v2";
   let db; try { db = JSON.parse(localStorage.getItem(KEY)); } catch { }
-  if (!db || db.v !== 1) db = seed();
+  if (!db || db.v !== 2) db = seed();
   const subs = new Set();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { } subs.forEach(f => f()); };
   addEventListener("storage", e => { if (e.key === KEY) { try { db = JSON.parse(e.newValue) || db; } catch { } subs.forEach(f => f()); } });
@@ -160,7 +183,7 @@ function LocalAPI() {
   return {
     mode: "demo",
     async init(cb) { onAuth = cb; me = sessionStorage.getItem("gs_demo_me"); cb(me ? meU() : null); },
-    async demoLogin(role) { me = { customer: "demo_c", partner: "demo_p1", electrician: "demo_p2", builder: "demo_b1", admin: "demo_admin" }[role]; sessionStorage.setItem("gs_demo_me", me); onAuth(meU()); },
+    async demoLogin(role) { me = { customer: "demo_c", partner: "demo_p1", electrician: "demo_p2", lawyer: "demo_p3", builder: "demo_b1", admin: "demo_admin" }[role]; sessionStorage.setItem("gs_demo_me", me); onAuth(meU()); },
     async signOut() { me = null; sessionStorage.removeItem("gs_demo_me"); onAuth(null); },
     async resetDemo() { db = seed(); save(); },
     async saveProfile(p) { db.users[me] = { ...db.users[me], ...p, uid: me }; save(); onAuth(meU()); },
@@ -173,7 +196,11 @@ function LocalAPI() {
     async delProp(id) { db.props = db.props.filter(p => p.id !== id); save(); },
     async getFees() { return { ...DEFAULT_FEES, ...db.fees }; },
     async saveFees(f) { db.fees = f; save(); },
-    async createBooking(b, contact) { const id = "b" + uid8(); db.bookings[id] = { ...b, id, customerId: me, customerName: firstName(contact.name), status: "pending", partnerId: null, createdAt: Date.now() }; db.contacts[id] = contact; save(); return id; },
+    async getComm() { return mergeComm(db.comm); },
+    async saveComm(c) { db.comm = c; save(); },
+    async createBooking(b, contact, draft) { const id = "b" + uid8(); db.bookings[id] = { ...b, id, customerId: me, customerName: firstName(contact.name), status: "pending", partnerId: null, createdAt: Date.now() }; db.contacts[id] = contact; if (draft) db.drafts[id] = draft; save(); return id; },
+    async getDraft(id) { const b = db.bookings[id]; if (!b) return null; if (b.customerId === me || b.partnerId === me || meU().isAdmin) return db.drafts[id] ? JSON.parse(JSON.stringify(db.drafts[id])) : null; throw new Error("permission"); },
+    async setLegalStatus(id, st, note) { const b = db.bookings[id]; if (!b || b.partnerId !== me || b.status !== "accepted") throw new Error("Abhi status nahi badal sakte."); b.legalStatus = st; b.legalNote = note || b.legalNote || ""; save(); },
     async cancelBooking(id) { const b = db.bookings[id]; if (b && b.customerId === me && b.status === "pending") { b.status = "cancelled"; save(); } },
     watchMyBookings(cb) { return watch(() => sortT(Object.values(db.bookings).filter(b => b.customerId === me).map(b => ({ ...b }))), cb); },
     watchLeads(cb) { return watch(() => { const p = myP(); if (!p || !p.verified || p.blocked) return []; return sortT(Object.values(db.bookings).filter(b => b.status === "pending" && (b.category === p.category || b.targetPartner === me)).map(b => ({ ...b }))); }, cb); },
@@ -255,12 +282,17 @@ async function FirebaseAPI() {
     async delProp(id) { await deleteDoc(D("gs_props", id)); },
     async getFees() { const s = await getDoc(D("gs_config", "fees")).catch(() => null); return { ...DEFAULT_FEES, ...(s && s.exists() ? s.data() : {}) }; },
     async saveFees(f) { await setDoc(D("gs_config", "fees"), f); },
-    async createBooking(b, contact) {
+    async getComm() { const s = await getDoc(D("gs_config", "commission")).catch(() => null); return mergeComm(s && s.exists() ? s.data() : null); },
+    async saveComm(c) { await setDoc(D("gs_config", "commission"), JSON.parse(JSON.stringify(c))); },
+    async createBooking(b, contact, draft) {
       const ref = doc(C("gs_bookings")), bt = writeBatch(fs);
       bt.set(ref, { ...b, customerId: me.uid, customerName: firstName(contact.name), status: "pending", partnerId: null, createdAt: serverTimestamp() });
       bt.set(D("gs_bookings", ref.id, "private", "contact"), contact);
+      if (draft) bt.set(D("gs_bookings", ref.id, "private", "draft"), draft);
       await bt.commit(); return ref.id;
     },
+    async getDraft(id) { const c = await getDoc(D("gs_bookings", id, "private", "draft")); return c.exists() ? c.data() : null; },
+    async setLegalStatus(id, st, note) { await updateDoc(D("gs_bookings", id), { legalStatus: st, legalNote: note || "" }); },
     async cancelBooking(id) { await updateDoc(D("gs_bookings", id), { status: "cancelled" }); },
     watchMyBookings(cb) { return watchQ([query(C("gs_bookings"), where("customerId", "==", me.uid))], cb); },
     watchLeads(cb) {
@@ -324,29 +356,28 @@ const app = () => $("#app");
 const role = () => !U ? null : (U.isAdmin && VIEW === "admin") ? "admin" : U.role;
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
 
-/* khidki: the arch window hero. A night skyline whose windows switch on once, then a glass plate holds the words. */
+/* hero: pastel glass skyline. The windows light up once, left to right, then a glass plate holds the words. */
 function skyline() {
   let sd = 20241213; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
   const W = 360, H = 300; let svg = "";
-  const layer = (fill, y0, minW, maxW, minH, maxH, lit, dome) => {
+  const layer = (cls, minW, maxW, minH, maxH, lit) => {
     let x = -10;
     while (x < W + 10) {
       const w = Math.round(minW + rnd() * (maxW - minW)), h = Math.round(minH + rnd() * (maxH - minH)), top = H - h;
-      svg += `<rect x="${x}" y="${top}" width="${w}" height="${h + 2}" fill="${fill}"/>`;
-      if (lit) for (let cy = top + 12; cy < H - 10; cy += 17) for (let cx = x + 7; cx < x + w - 8; cx += 13) if (rnd() < lit) svg += `<rect class="w" x="${cx}" y="${cy}" width="6" height="8" rx="1.2" style="animation-delay:${(0.35 + rnd() * 1.9).toFixed(2)}s"/>`;
-      x += w + (rnd() < .4 ? 3 : 0);
+      svg += `<rect class="${cls}" x="${x}" y="${top}" width="${w}" height="${h + 6}" rx="5"/>`;
+      if (lit) for (let cy = top + 14; cy < H - 12; cy += 18) for (let cx = x + 8; cx < x + w - 9; cx += 14) if (rnd() < lit) svg += `<rect class="w" x="${cx}" y="${cy}" width="6" height="9" rx="2" style="animation-delay:${(0.5 + (cx / W) * 1.5 + rnd() * .35).toFixed(2)}s"/>`;
+      x += w + (rnd() < .4 ? 4 : 0);
     }
-    if (dome) { const dx = dome, dy = H - 150; svg += `<path d="M${dx - 34} ${H}V${dy + 34}A34 34 0 0 1 ${dx + 34} ${dy + 34}V${H}Z" fill="${fill}"/><rect x="${dx - 1.5}" y="${dy - 14}" width="3" height="16" fill="${fill}"/><rect x="${dx - 58}" y="${dy - 6}" width="7" height="${H - dy + 6}" fill="${fill}"/><path d="M${dx - 60} ${dy - 6}l5.5-14 5.5 14z" fill="${fill}"/><rect class="w" x="${dx - 5}" y="${dy + 46}" width="10" height="16" rx="5" style="animation-delay:1.4s"/>`; }
   };
-  layer("#0e3f66", 0, 26, 42, 120, 215, 0);
-  layer("#08243f", 0, 28, 46, 90, 220, .36, 252);
-  layer("#030c16", 0, 30, 52, 50, 150, .55);
+  layer("t1", 28, 44, 120, 215, 0);
+  layer("t2", 30, 48, 90, 220, .34);
+  layer("t3", 32, 54, 50, 150, .52);
   return `<svg class="sk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${svg}</svg>`;
 }
-const khidki = inner => `<section class="khidki"><div class="sky"></div><div class="stars"></div><i class="moon"></i>${skyline()}<div class="plate">${inner}</div></section>`;
+const hero = inner => `<section class="hero"><div class="sky"></div><i class="sun"></i><i class="o o1"></i><i class="o o2"></i>${skyline()}<div class="plate">${inner}</div></section>`;
 
 function topbar(extra = "") {
-  return `<div class="top"><div class="logo"><img src="icon-192.png" alt=""><div>${CFG.brand}<small>${CFG.by}</small></div></div><div class="sp"></div>${api && api.mode === "demo" && !U ? `<span class="chip cyan demo">Demo</span>` : ""}${extra}${U ? `<button class="chip" id="meBtn">${ic("user")} ${esc(firstName(U.name) || "Account")}</button>` : ""}</div>`;
+  return `<div class="top"><div class="logo"><img src="icon-192.png" alt=""><div>${CFG.brand}<small>${CFG.by}</small></div></div><div class="sp"></div>${api && api.mode === "demo" && !U ? `<span class="chip cyan demo">Demo</span>` : ""}${extra}<button class="chip ibtn" id="thBtn" aria-label="Day ya night theme">${ic("contrast")}</button><button class="chip ibtn" id="sdBtn" aria-label="Sound on ya off">${ic(sound.on ? "sound" : "soundoff")}</button>${U ? `<button class="chip" id="meBtn" aria-label="Account">${ic("user")}<span class="mn"> ${esc(firstName(U.name) || "Account")}</span></button>` : ""}</div>`;
 }
 function setNav(items, cur) {
   const n = $("#nav"); if (!items) { n.hidden = true; return; }
@@ -361,7 +392,7 @@ function placeLens() {
 }
 addEventListener("resize", placeLens);
 const NAVS = {
-  customer: [["#/home", "Home", "home"], ["#/props", "Ghar", "grid"], ["#/book", "Service", "wrench"], ["#/bookings", "Bookings", "list"]],
+  customer: [["#/home", "Home", "home"], ["#/props", "Ghar", "grid"], ["#/book", "Services", "wrench"], ["#/legal", "Legal", "stamp"], ["#/bookings", "Bookings", "list"]],
   partner: [["#/leads", "Leads", "bolt"], ["#/jobs", "Mere kaam", "list"], ["#/wallet", "Wallet", "wallet"], ["#/profile", "Profile", "user"]],
   admin: [["#/admin", "Overview", "chart"], ["#/apartners", "Partners", "shield"], ["#/aprops", "Property", "home"], ["#/abookings", "Bookings", "list"]]
 };
@@ -369,33 +400,40 @@ const NAVS = {
 async function route() {
   cleanup(); window.scrollTo(0, 0);
   document.querySelectorAll(".sheet").forEach(s => s.remove());
-  const [, seg, arg] = (location.hash || "#/").split("/");
+  const [, seg, arg0] = (location.hash || "#/").split("/"); const [arg, rq] = String(arg0 || "").split("?");
   if (!U) { setNav(null); return viewLogin(); }
   if (!U.role && !U.isAdmin) { setNav(null); return viewOnboard(); }
   if (U.isAdmin && !U.role) U.role = "customer";
   const r = role();
-  const allowed = { customer: ["home", "props", "prop", "book", "bookings", "invoice"], partner: ["leads", "jobs", "wallet", "profile", "invoice"], admin: ["admin", "apartners", "aprops", "aprop", "abookings", "invoice", "prop"] }[r];
+  const allowed = { customer: ["home", "props", "prop", "book", "bookings", "invoice", "legal", "lnew", "draft"], partner: ["leads", "jobs", "wallet", "profile", "invoice", "draft"], admin: ["admin", "apartners", "aprops", "aprop", "abookings", "invoice", "prop", "draft"] }[r];
   const def = { customer: "home", partner: "leads", admin: "admin" }[r];
   const s = allowed.includes(seg) ? seg : def;
-  setNav(NAVS[r], s === "prop" ? (r === "admin" ? "aprops" : "props") : s === "aprop" ? "aprops" : s);
+  setNav(NAVS[r], s === "prop" ? (r === "admin" ? "aprops" : "props") : s === "aprop" ? "aprops" : (s === "lnew" || (s === "draft" && r === "customer")) ? "legal" : s === "draft" ? (r === "admin" ? "abookings" : "jobs") : s);
+  try { COMM = await api.getComm(); } catch { }
   if (r === "partner" && s !== "profile") { const p = await api.getPartner(); if (!p) { setNav(NAVS.partner, "profile"); return viewPartnerProfile(true); } }
-  ({ home: viewHome, props: viewProps, prop: () => viewProp(arg), book: () => viewBook(arg), bookings: viewBookings, invoice: () => viewInvoice(arg), leads: viewLeads, jobs: viewJobs, wallet: viewWallet, profile: () => viewPartnerProfile(false), admin: viewAdmin, apartners: viewAPartners, aprops: viewAProps, aprop: () => viewAProp(arg), abookings: viewABookings })[s]();
+  ({ home: viewHome, props: viewProps, prop: () => viewProp(arg), book: () => viewBook(arg), bookings: viewBookings, invoice: () => viewInvoice(arg), leads: viewLeads, jobs: viewJobs, wallet: viewWallet, profile: () => viewPartnerProfile(false), admin: viewAdmin, apartners: viewAPartners, aprops: viewAProps, aprop: () => viewAProp(arg), abookings: viewABookings, legal: viewLegal, lnew: () => viewLegalNew(arg, new URLSearchParams(rq || "").get("p")), draft: () => viewDraft(arg) })[s]();
 }
 addEventListener("hashchange", route);
-document.addEventListener("click", e => { if (e.target.closest("#meBtn")) accountSheet(); });
+document.addEventListener("click", e => {
+  if (e.target.closest("#meBtn")) accountSheet();
+  const th = e.target.closest("#thBtn"); if (th) { applyTheme(isDark() ? "light" : "dark"); sfx.pop(); }
+  const sd = e.target.closest("#sdBtn"); if (sd) { sound.set(!sound.on); sd.innerHTML = ic(sound.on ? "sound" : "soundoff"); }
+  const rb = e.target.closest(".btn"); if (rb && !rb.disabled) { const r = rb.getBoundingClientRect(), z = Math.max(r.width, r.height), sp = document.createElement("span"); sp.className = "rip"; sp.style.cssText = `width:${z}px;height:${z}px;left:${e.clientX - r.left - z / 2}px;top:${e.clientY - r.top - z / 2}px`; rb.appendChild(sp); setTimeout(() => sp.remove(), 650); }
+});
 
 /* ---------- login + onboarding ---------- */
 function viewLogin() {
   const demo = api.mode === "demo";
   app().innerHTML = topbar() + `
-  ${khidki(`<h1>Ghar dhoondo,<br>kaam karwao.</h1><p class="lead soft">Bharose ke saath.</p><p class="lead">Rent ya kharid ke liye ghar 3D plan aur video ke saath dekhein. Plumber, electrician, lawyer, loan agent, sab ek app mein.</p>`)}
-  <div class="trust"><span class="chip gold">${ic("shield")} Verified</span><span class="chip cyan">${ic("file")} Pakka bill</span><span class="chip ok">${ic("check")} ${CFG.warrantyDays} din warranty</span></div>
+  ${hero(`<h1>Ghar dhoondo,<br>kaam karwao.</h1><p class="lead soft">Agreement bhi, minutes mein.</p><p class="lead">Rent ya kharid ke liye ghar 3D plan aur video ke saath dekhein. Verified partner bulayein aur rent agreement ka poora draft banwayein.</p>`)}
+  <div class="trust"><span class="chip gold">${ic("shield")} Verified</span><span class="chip cyan">${ic("stamp")} Legal draft</span><span class="chip ok">${ic("check")} ${CFG.warrantyDays} din warranty</span></div>
   <div class="glass card">
     ${demo ? `<h3>Demo dekhein (koi login nahi)</h3><p class="mut sm">Har role ka poora app chala kar dekh sakte hain. Data sirf is phone par rehta hai.</p>
       <div class="grid2" style="margin-top:10px">
         <button class="btn pri" data-demo="customer">${ic("user")} Customer</button>
         <button class="btn cy" data-demo="partner">${ic("wrench")} Partner (Plumber)</button>
         <button class="btn" data-demo="electrician">${ic("bolt")} Partner (Electrician)</button>
+        <button class="btn" data-demo="lawyer">${ic("scale")} Partner (Lawyer)</button>
         <button class="btn" data-demo="admin">${ic("shield")} Admin</button>
       </div>` : `
       <h3>Login karein</h3><p class="mut sm">Pehli baar? Wahi button se account ban jayega.</p>
@@ -406,7 +444,7 @@ function viewLogin() {
       <div class="grid2" style="margin-top:10px"><button class="btn" id="eIn">Login</button><button class="btn cy" id="eUp">Naya account</button></div>
       <a class="sm" id="fpw" style="display:block;text-align:center;margin-top:10px;cursor:pointer">Password bhool gaye?</a>`}
   </div>
-  <div class="foot">${CFG.brand} ${CFG.by} · <a href="https://quranicscience.info">quranicscience.info</a></div>`;
+  <div class="foot">${CFG.brand} · ${CFG.by}</div>`;
   app().querySelectorAll("[data-demo]").forEach(b => b.onclick = () => api.demoLogin(b.dataset.demo));
   if (!demo) {
     $("#gBtn").onclick = () => api.signInGoogle().catch(e => toast(errMsg(e)));
@@ -436,12 +474,16 @@ function viewOnboard() {
 function accountSheet() {
   sheet(`<div class="row"><div class="av">${ic("user")}</div><div class="grow"><h3>${esc(U.name)}</h3><div class="mut sm">${esc(U.phone)} ${U.email ? "· " + esc(U.email) : api.mode === "demo" ? "· Demo account" : ""}</div></div><button class="btn s" data-close>✕</button></div>
     <div class="row wrap" style="margin-top:12px"><span class="chip">${U.isAdmin ? "Admin" : U.role === "partner" ? "Partner" : "Customer"}</span>${api.mode === "demo" ? '<span class="chip cyan">Demo mode</span>' : ""}</div>
+    <div class="swrow" style="margin-top:8px"><div class="grow"><b>Night theme</b><div class="mut sm">Din ya raat ka look</div></div><button class="sw ${isDark() ? "on" : ""}" id="swT" aria-label="Night theme"></button></div>
+    <div class="swrow"><div class="grow"><b>Sound effects</b><div class="mut sm">Tap aur success ki awaaz</div></div><button class="sw ${sound.on ? "on" : ""}" id="swS" aria-label="Sound"></button></div>
     ${U.isAdmin ? `<label class="f">App ko is roop mein dekhein</label><div class="seg" id="vs"><button data-v="admin" class="${VIEW === "admin" ? "on" : ""}">Admin panel</button><button data-v="customer" class="${VIEW !== "admin" ? "on" : ""}">Customer app</button></div>` : ""}
     <button class="btn full" id="inst" style="margin-top:14px">${ic("dl2")} App install karein</button>
-    <a class="btn full" style="margin-top:10px" href="${waLink(CFG.wa, "Assalamu Alaikum, Ghar Saathi app ke baare mein madad chahiye.")}" target="_blank">${ic("wa")} Madad (WhatsApp)</a>
+    <a class="btn full" style="margin-top:10px" href="${waLink(CFG.wa, "Hello, Ghar Saathi app ke baare mein madad chahiye.")}" target="_blank">${ic("wa")} Madad (WhatsApp)</a>
     ${api.mode === "demo" ? `<button class="btn full" id="rst" style="margin-top:10px">Demo data reset</button>` : ""}
     <button class="btn mar full" id="lo" style="margin-top:10px">${ic("out")} Logout</button>`, (bx, close) => {
     bx.querySelector("#lo").onclick = () => { close(); location.hash = "#/"; api.signOut(); };
+    const swT = bx.querySelector("#swT"); swT.onclick = () => { applyTheme(isDark() ? "light" : "dark"); swT.classList.toggle("on", isDark()); sfx.pop(); };
+    const swS = bx.querySelector("#swS"); swS.onclick = () => { sound.set(!sound.on); swS.classList.toggle("on", sound.on); const b = $("#sdBtn"); if (b) b.innerHTML = ic(sound.on ? "sound" : "soundoff"); };
     const vs = bx.querySelector("#vs"); if (vs) vs.onclick = e => { const b = e.target.closest("button"); if (!b) return; VIEW = b.dataset.v; sessionStorage.setItem("gs_view", VIEW); close(); go(VIEW === "admin" ? "#/admin" : "#/home"); };
     const rst = bx.querySelector("#rst"); if (rst) rst.onclick = async () => { await api.resetDemo(); close(); toast("Demo data naya ho gaya."); route(); };
     bx.querySelector("#inst").onclick = async () => {
@@ -458,33 +500,33 @@ function planOf(p) { if (p.planJson) { try { return JSON.parse(p.planJson); } ca
 function drawPlan(cv, plan) {
   const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), W = (r.width || 320), H = (r.height || 150);
   cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
-  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#0b2540"); bg.addColorStop(1, "#050d18"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const dk = isDark(), bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, dk ? "#0f1a3a" : "#dbe5ff"); bg.addColorStop(1, dk ? "#1a1f48" : "#efe4ff"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   if (!plan) return;
   const pad = 16, bp = cv.closest(".pcard") ? 60 : 0, s = Math.min((W - pad * 2) / plan.w, (H - pad * 2 - bp) / plan.h), ox = (W - plan.w * s) / 2, oy = (H - bp - plan.h * s) / 2 + 4;
   plan.rooms.forEach(rm => {
     g.fillStyle = rm.c || "#35607e"; g.globalAlpha = .85; g.fillRect(ox + rm.x * s, oy + rm.y * s, rm.w * s, rm.h * s); g.globalAlpha = 1;
-    g.strokeStyle = "rgba(246,213,138,.9)"; g.lineWidth = 2; g.strokeRect(ox + rm.x * s, oy + rm.y * s, rm.w * s, rm.h * s);
-    g.fillStyle = "rgba(255,245,230,.92)"; g.font = "600 " + Math.max(9, Math.min(12, rm.w * s / 7)) + "px Outfit,system-ui"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.strokeStyle = "rgba(255,255,255,.95)"; g.lineWidth = 2.5; g.strokeRect(ox + rm.x * s, oy + rm.y * s, rm.w * s, rm.h * s);
+    g.fillStyle = "#fff"; g.shadowColor = "rgba(20,40,110,.45)"; g.shadowBlur = 4; g.font = "600 " + Math.max(9, Math.min(12, rm.w * s / 7)) + "px Outfit,system-ui"; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(rm.n, ox + (rm.x + rm.w / 2) * s, oy + (rm.y + rm.h / 2) * s - 6);
-    g.fillStyle = "rgba(255,245,230,.6)"; g.font = "10px Outfit,system-ui"; g.fillText(rm.w + "×" + rm.h + " ft", ox + (rm.x + rm.w / 2) * s, oy + (rm.y + rm.h / 2) * s + 8);
+    g.fillStyle = "rgba(255,255,255,.8)"; g.font = "10px Outfit,system-ui"; g.fillText(rm.w + "×" + rm.h + " ft", ox + (rm.x + rm.w / 2) * s, oy + (rm.y + rm.h / 2) * s + 8);
   });
 }
 async function view3D(host, plan) {
-  host.innerHTML = '<div style="display:grid;place-items:center;color:var(--mut)">3D load ho raha hai…</div>';
+  host.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:var(--mut)">3D load ho raha hai…</div>';
   await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js");
   await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js");
   const T = window.THREE; if (!host.isConnected) return; host.innerHTML = "";
   const W = host.clientWidth, H = host.clientHeight;
   const rd = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); rd.setPixelRatio(Math.min(2, devicePixelRatio)); rd.setSize(W, H); rd.shadowMap.enabled = true; host.appendChild(rd.domElement);
-  const sc = new T.Scene(); sc.background = new T.Color(0x06101a); sc.fog = new T.Fog(0x06101a, 90, 180);
+  const sc = new T.Scene(); const dk = isDark(), bgc = dk ? 0x0b1330 : 0xe6ecfa; sc.background = new T.Color(bgc); sc.fog = new T.Fog(bgc, 90, 180);
   const cam = new T.PerspectiveCamera(42, W / H, .5, 500);
   const cx = plan.w / 2, cz = plan.h / 2, span = Math.max(plan.w, plan.h);
   cam.position.set(cx + span * .55, span * .95, cz + span * 1.05);
-  sc.add(new T.HemisphereLight(0xe3f4ff, 0x0a1a2c, .8));
-  const sun = new T.DirectionalLight(0xffe0a8, .85); sun.position.set(cx - 30, 60, cz - 20); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  sc.add(new T.HemisphereLight(0xffffff, dk ? 0x1a2650 : 0xc9d6f5, dk ? .7 : .95));
+  const sun = new T.DirectionalLight(0xfff0d8, dk ? .7 : .8); sun.position.set(cx - 30, 60, cz - 20); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60 }); sun.target.position.set(cx, 0, cz); sc.add(sun, sun.target);
-  const ground = new T.Mesh(new T.PlaneGeometry(span * 4, span * 4), new T.MeshStandardMaterial({ color: 0x081522, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -.05, cz); ground.receiveShadow = true; sc.add(ground);
-  const wallM = new T.MeshStandardMaterial({ color: 0xe6edf2, roughness: .85 }), trim = new T.MeshStandardMaterial({ color: 0xe3aa3c, metalness: .6, roughness: .35 });
+  const ground = new T.Mesh(new T.PlaneGeometry(span * 4, span * 4), new T.MeshStandardMaterial({ color: dk ? 0x0e1840 : 0xd6e0f7, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -.05, cz); ground.receiveShadow = true; sc.add(ground);
+  const wallM = new T.MeshStandardMaterial({ color: 0xf6f8ff, roughness: .85 }), trim = new T.MeshStandardMaterial({ color: 0x6f8ff7, metalness: .4, roughness: .35 });
   const WH = 3.2, WT = .35;
   const wall = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1); if (len < .2) return;
@@ -494,8 +536,8 @@ async function view3D(host, plan) {
   };
   const label = (txt, x, z) => {
     const c = document.createElement("canvas"); c.width = 256; c.height = 64; const g = c.getContext("2d");
-    g.fillStyle = "rgba(4,10,18,.8)"; g.beginPath(); if (g.roundRect) g.roundRect(8, 8, 240, 48, 24); else g.rect(8, 8, 240, 48); g.fill();
-    g.fillStyle = "#f6d58a"; g.font = "600 26px Outfit,system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 128, 33);
+    g.fillStyle = "rgba(255,255,255,.88)"; g.beginPath(); if (g.roundRect) g.roundRect(8, 8, 240, 48, 24); else g.rect(8, 8, 240, 48); g.fill();
+    g.fillStyle = "#2f55d4"; g.font = "600 26px Outfit,system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 128, 33);
     const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false })); s.scale.set(6.4, 1.6, 1); s.position.set(x, WH + 2.2, z); sc.add(s);
   };
   const edges = new Set();
@@ -517,66 +559,112 @@ const model3dEmbed = u => { const s = String(u || ""); const m = s.match(/sketch
 
 /* ---------- customer ---------- */
 function propCard(p) {
+  const f = favs().includes(p.id);
   return `<div class="glass pcard" data-p="${esc(p.id)}"><div class="ph">${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy">` : `<canvas data-plan="${esc(p.id)}"></canvas>`}
-    <span class="chip gold tag">${p.type === "rent" ? "Rent" : "Buy"}</span>${p.model3d || planOf(p) ? `<span class="chip tag2" style="background:rgba(0,0,0,.55)">${ic("cube")} 3D</span>` : ""}</div>
+    <span class="chip gold tag">${p.type === "rent" ? "Rent" : "Buy"}</span>${p.model3d || planOf(p) ? `<span class="chip cyan tag2">${ic("cube")} 3D</span>` : ""}<button class="chip ibtn hrt ${f ? "on" : ""}" data-fav="${esc(p.id)}" aria-label="Save">${ic("heart")}</button></div>
     <div class="bd"><div class="row"><div class="price grow">${priceTxt(p)}</div>${p.video ? `<span class="chip cyan">${ic("video")} Video</span>` : ""}</div>
     <h3 style="margin-top:2px">${esc(p.title)}</h3>
     <div class="feat"><span>${ic("pin")}${esc(p.locality)}</span><span>${ic("bed")}${esc(String(p.bhk || "").toUpperCase())}</span><span>${ic("area")}${esc(p.sqft)} sq ft</span></div></div></div>`;
 }
-function paintPlans(root, list) { root.querySelectorAll("canvas[data-plan]").forEach(cv => { const p = list.find(x => x.id === cv.dataset.plan); drawPlan(cv, p && planOf(p)); }); root.querySelectorAll("[data-p]").forEach(el => el.onclick = () => go("#/prop/" + el.dataset.p)); }
+function paintPlans(root, list) {
+  root.querySelectorAll("canvas[data-plan]").forEach(cv => { const p = list.find(x => x.id === cv.dataset.plan); drawPlan(cv, p && planOf(p)); });
+  root.querySelectorAll("[data-p]").forEach(el => el.onclick = () => go("#/prop/" + el.dataset.p));
+  root.querySelectorAll("[data-fav]").forEach(b => b.onclick = e => { e.stopPropagation(); const on = !b.classList.contains("on"); b.classList.toggle("on", on); setFav(b.dataset.fav, on); on ? sfx.ok() : sfx.tap(); });
+}
 async function viewHome() {
+  const dn = (id, cls, icn, t, d) => `<div class="door ${cls}" ${id}><div class="ico">${ic(icn)}</div><b>${t}</b><span>${d}</span></div>`;
   app().innerHTML = topbar() + `
-  ${khidki(`<div class="hi">Assalamu Alaikum</div><h1>${esc(firstName(U.name))}</h1><p class="lead">Aaj kya chahiye? Ghar ya koi kaam?</p>`)}
-  <div class="doors"><div class="door main" data-go="#/props"><div class="ico">${ic("home")}</div><b>Ghar dekhein</b><span>Rent aur Buy</span></div>${SERVICE_CATS.map(k => `<div class="door" data-c="${k}"><div class="ico">${ic(CATS[k].ic)}</div><b>${CATS[k].n}</b><span>${CATS[k].d}</span></div>`).join("")}</div>
+  ${hero(`<div class="hi">Hello</div><h1>${esc(firstName(U.name))}</h1><p class="lead">Ghar, kaam ya agreement. Aaj kya chahiye?</p>`)}
+  <div class="doors">
+    ${dn('data-go="#/props"', "main span2", "home", "Ghar dekhein", "Rent aur Buy, 3D plan aur video ke saath")}
+    ${dn('data-c="plumber"', "", CATS.plumber.ic, CATS.plumber.n, CATS.plumber.d)}
+    ${dn('data-c="electrician"', "", CATS.electrician.ic, CATS.electrician.n, CATS.electrician.d)}
+    ${dn('data-c="lawyer"', "", CATS.lawyer.ic, CATS.lawyer.n, CATS.lawyer.d)}
+    ${dn('data-c="loan_agent"', "", CATS.loan_agent.ic, CATS.loan_agent.n, CATS.loan_agent.d)}
+    ${dn('data-c="documentation"', "", CATS.documentation.ic, "Documents", "Registry, 7/12, NOC")}
+    ${dn('data-go="#/legal"', "legal span2", "stamp", "Legal documents", "Rent aur Leave & License ka poora draft, fees ke saath")}
+  </div>
   <div class="row" style="margin-top:26px"><h2 class="grow" style="margin:0">Naye ghar</h2><a href="#/props" class="sm">Sab dekhein</a></div>
   <div id="hl"><div class="spin"></div></div>
   <div class="glass card row">${ic("lock", "lg")}<div class="sm mut">Aapka number aur address sirf usi partner ko dikhta hai jo aapka kaam accept kare. Kaam ke baad official bill aur ${CFG.warrantyDays} din ki service warranty milti hai.</div></div>`;
   app().querySelectorAll("[data-c]").forEach(t => t.onclick = () => go("#/book/" + t.dataset.c));
-  app().querySelector("[data-go]").onclick = () => go("#/props");
+  app().querySelectorAll("[data-go]").forEach(t => t.onclick = () => go(t.dataset.go));
   const list = (await api.listProps()).slice(0, 3); const hl = $("#hl"); if (!hl) return;
   hl.innerHTML = list.length ? list.map(propCard).join("") : `<div class="empty glass">${ic("home")}<p>Abhi koi property listed nahi.</p></div>`; paintPlans(hl, list);
 }
 async function viewProps() {
-  const st = JSON.parse(sessionStorage.getItem("gs_pf") || '{"t":"all","q":"","b":"all"}');
+  const st = JSON.parse(sessionStorage.getItem("gs_pf") || '{"t":"all","q":"","b":"all","o":"new"}'); st.o = st.o || "new";
   app().innerHTML = topbar() + `<h2>Ghar dhoondein</h2>
-    <div class="seg" id="ty"><button data-t="all">Sab</button><button data-t="rent">Rent</button><button data-t="buy">Buy</button></div>
-    <div class="row" style="margin-top:10px"><div class="grow" style="position:relative"><input class="in" id="q" placeholder="Area likhein: Deolali, Nashik Road…" value="${esc(st.q)}" style="padding-left:40px"><span style="position:absolute;left:13px;top:12px;color:var(--mut)">${ic("search")}</span></div>
-    <select class="in" id="bk" style="width:auto"><option value="all">BHK</option><option value="1rk">1RK</option><option value="1bhk">1BHK</option><option value="2bhk">2BHK</option><option value="3bhk">3BHK</option><option value="shop">Shop</option></select></div>
+    <div class="seg" id="ty"><button data-t="all">Sab</button><button data-t="rent">Rent</button><button data-t="buy">Buy</button><button data-t="fav">${ic("heart")} Saved</button></div>
+    <div class="row" style="margin-top:10px"><div class="grow" style="position:relative"><input class="in" id="q" placeholder="Area likhein: Deolali, Nashik Road…" value="${esc(st.q)}" style="padding-left:40px"><span style="position:absolute;left:13px;top:15px;color:var(--mut)">${ic("search")}</span></div></div>
+    <div class="grid2" style="margin-top:8px"><select class="in" id="bk"><option value="all">Sab BHK</option><option value="1rk">1RK</option><option value="1bhk">1BHK</option><option value="2bhk">2BHK</option><option value="3bhk">3BHK</option><option value="shop">Shop</option></select>
+    <select class="in" id="so"><option value="new">Naye pehle</option><option value="lo">Sasta pehle</option><option value="hi">Mehenga pehle</option></select></div>
     <div id="pl"><div class="spin"></div></div>`;
   const all = await api.listProps(); if (!$("#pl")) return;
   const draw = () => {
     sessionStorage.setItem("gs_pf", JSON.stringify(st));
-    $("#ty").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === st.t)); $("#bk").value = st.b;
-    const q = st.q.toLowerCase().trim();
-    const l = all.filter(p => (st.t === "all" || p.type === st.t) && (st.b === "all" || p.bhk === st.b) && (!q || (p.locality + " " + p.title + " " + p.city).toLowerCase().includes(q)));
-    $("#pl").innerHTML = `<div class="mut sm" style="margin-top:10px">${l.length} ghar mile</div>` + (l.length ? l.map(propCard).join("") : `<div class="empty glass">${ic("search")}<p>Is filter mein kuch nahi mila. Area badal kar dekhein.</p></div>`);
+    $("#ty").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === st.t)); $("#bk").value = st.b; $("#so").value = st.o;
+    const q = st.q.toLowerCase().trim(), fv = favs();
+    const l = all.filter(p => (st.t === "all" || (st.t === "fav" ? fv.includes(p.id) : p.type === st.t)) && (st.b === "all" || p.bhk === st.b) && (!q || (p.locality + " " + p.title + " " + p.city).toLowerCase().includes(q)));
+    l.sort((a, b) => st.o === "lo" ? a.price - b.price : st.o === "hi" ? b.price - a.price : (b.createdAt || 0) - (a.createdAt || 0));
+    $("#pl").innerHTML = `<div class="mut sm" style="margin:12px 0 0">${l.length} ghar mile</div>` + (l.length ? l.map(propCard).join("") : `<div class="empty glass">${ic(st.t === "fav" ? "heart" : "search")}<p>${st.t === "fav" ? "Abhi koi ghar save nahi kiya. Card par dil dabayein." : "Is filter mein kuch nahi mila. Area badal kar dekhein."}</p></div>`);
     paintPlans($("#pl"), l);
   };
   $("#ty").onclick = e => { const b = e.target.closest("button"); if (b) { st.t = b.dataset.t; draw(); } };
   $("#q").oninput = e => { st.q = e.target.value; draw(); };
   $("#bk").onchange = e => { st.b = e.target.value; draw(); };
+  $("#so").onchange = e => { st.o = e.target.value; draw(); };
   draw();
 }
+const fr = (a, b, n = "") => `<div class="fr"><span>${a}</span><b>${b}</b>${n ? `<div class="n">${n}</div>` : ""}</div>`;
 async function viewProp(id) {
   app().innerHTML = topbar() + '<div class="spin"></div>';
   const p = await api.getProp(id); if (!p) { app().innerHTML = topbar() + `<div class="empty glass">${ic("info")}<p>Property nahi mili.</p></div>`; return; }
   const plan = planOf(p), m3 = model3dEmbed(p.model3d), vid = ytEmbed(p.video), docs = p.docs || DOCS[p.type] || [];
   const done = JSON.parse(localStorage.getItem("gs_docs_" + id) || "[]");
+  const amen = String(p.amen || "").split(",").map(x => x.trim()).filter(Boolean), rent = p.type === "rent", dep = p.deposit || p.price * 3;
+  const agr = rent ? calcFees("ll", defaultsFor("ll", { rent: p.price, dep, months: 11, city: p.city }), COMM) : calcFees("sale", defaultsFor("sale", { price: p.price, token: Math.round(p.price * .05) }), COMM);
+  const tenantShare = agr.p2, govt = agr.govt;
   app().innerHTML = topbar() + `<a class="back" onclick="history.back()">${ic("back")} Wapas</a>
-    <div class="row wrap"><span class="chip gold">${p.type === "rent" ? "Rent" : "Buy"}</span><span class="chip">${ic("pin")} ${esc(p.locality)}, ${esc(p.city)}</span></div>
-    <h1>${esc(p.title)}</h1><div class="price" style="font-size:24px">${priceTxt(p)}</div>
+    <div class="row wrap"><span class="chip gold">${rent ? "Rent" : "Buy"}</span><span class="chip">${ic("pin")} ${esc(p.locality)}, ${esc(p.city)}</span><span class="grow"></span><button class="chip ibtn hrt ${favs().includes(id) ? "on" : ""}" id="fv" aria-label="Save">${ic("heart")}</button><button class="chip ibtn" id="shr" aria-label="Share">${ic("share")}</button></div>
+    <h1>${esc(p.title)}</h1><div class="price" style="font-size:26px">${priceTxt(p)}</div>
     <div class="feat" style="font-size:14px"><span>${ic("bed")}${esc(String(p.bhk || "").toUpperCase())}</span><span>${ic("area")}${esc(p.sqft)} sq ft</span><span>${esc(p.floor || "")}</span><span>${esc(p.furnish || "")}</span></div>
+    ${amen.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${amen.map(a => `<span class="chip">${esc(a)}</span>`).join("")}</div>` : ""}
     ${p.desc ? `<p class="mut">${esc(p.desc)}</p>` : ""}
     <h2>${ic("cube")} 3D Floor Plan</h2>
     ${m3 ? `<div class="frame"><iframe src="${esc(m3)}" loading="lazy" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen></iframe></div>` : plan ? `<div class="frame" id="v3"></div><div class="mut sm" style="margin-top:6px">Ungli se ghumaayein, do ungliyon se zoom karein.</div>` : `<div class="glass empty">3D plan jald aayega.</div>`}
     <h2>${ic("video")} Video Walkthrough</h2>
     ${vid ? `<div class="frame"><iframe src="${esc(vid)}" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : `<div class="glass card mut sm">Video walkthrough abhi upload nahi hua. Site visit book karein, partner khud dikhayega.</div>`}
+    <h2>${ic("wallet")} ${rent ? "Shuru mein kitna lagega" : "Kharidne ka kharcha"}</h2>
+    <div class="glass card fee">
+      ${rent ? fr("Pehle mahine ka rent", rs(p.price)) + fr("Security deposit (wapas milta hai)", rs(dep), p.deposit ? "" : "Andaza: 3 mahine ka rent. Owner se pakka karein.") + (p.maint ? fr("Society maintenance", rs(p.maint) + "/mahina") : "") + fr("Agreement ke charges (aapka hissa)", rs(tenantShare), `Leave & License, 11 mahine, Maharashtra. Stamp duty, registration aur lawyer fee mila kar ${rs(govt + agr.lawyer)}, aadha-aadha.`)
+        + `<div class="fr" style="padding-top:14px"><span><b>Andazan total</b></span><b class="price" style="font-size:22px" data-roll="${p.price + dep + tenantShare}">${rs(p.price + dep + tenantShare)}</b></div>`
+        : fr("Property ki keemat", priceTxt(p)) + agr.items.filter(i => i.amt != null).map(i => fr(esc(i.n), rs(i.amt), i.lawyerFee ? "" : esc(i.note || ""))).join("") + `<div class="fr" style="padding-top:14px"><span><b>Keemat ke upar kharcha</b></span><b class="price" style="font-size:22px" data-roll="${agr.total}">${rs(agr.total)}</b></div>`}
+      <div class="note">${ic("info")}<span>Andaazan raqam hai. Final charges lawyer ya sarkari calculator se confirm hote hain.</span></div>
+    </div>
+    ${rent ? "" : `<h2>${ic("calc")} EMI calculator</h2><div class="glass card" id="emi">
+      <div class="row"><span class="grow mut sm">Loan (keemat ka)</span><b id="e1v"></b></div><input type="range" id="e1" min="10" max="90" step="5" value="80" style="width:100%">
+      <div class="row" style="margin-top:8px"><span class="grow mut sm">Byaaj (saalana)</span><b id="e2v"></b></div><input type="range" id="e2" min="6" max="14" step="0.1" value="8.5" style="width:100%">
+      <div class="row" style="margin-top:8px"><span class="grow mut sm">Saal</span><b id="e3v"></b></div><input type="range" id="e3" min="5" max="30" step="1" value="20" style="width:100%">
+      <div class="est" style="margin-top:14px"><span class="mut">Har mahine ki EMI</span><span class="big" id="emiv"></span><span class="mut">Loan raqam</span><b id="loanv"></b><span class="mut">Kul byaaj</span><b id="intv"></b></div></div>`}
     <h2>${ic("file")} Zaroori Documents Checklist</h2>
     <div class="glass card" id="dc">${docs.map((d, i) => `<label class="check"><input type="checkbox" data-i="${i}" ${done.includes(i) ? "checked" : ""}><span>${esc(d)}</span></label>`).join("")}
       <div class="mut sm" style="margin-top:8px">Tick karke apni taiyari track karein. Documentation ki madad chahiye? <a href="#/book/documentation">Expert bulayein</a></div></div>
     <div class="grid2" style="margin-top:14px"><button class="btn pri" id="sv">${ic("cal")} Site Visit Book</button><button class="btn cy" id="cb">${ic("phone")} Callback</button></div>
-    ${p.type === "buy" ? `<a class="btn full" style="margin-top:10px" href="#/book/loan_agent">${ic("bank")} Home loan ki baat karein</a>` : ""}`;
+    <a class="btn full" style="margin-top:10px" href="#/lnew/${rent ? "ll" : "sale"}?p=${esc(p.id)}">${ic("stamp")} ${rent ? "Rent agreement" : "Sale agreement"} ka draft banwayein</a>
+    ${rent ? "" : `<a class="btn full" style="margin-top:10px" href="#/book/loan_agent">${ic("bank")} Home loan ki baat karein</a>`}`;
   $("#dc").onchange = () => { const a = [...$("#dc").querySelectorAll("input:checked")].map(x => +x.dataset.i); localStorage.setItem("gs_docs_" + id, JSON.stringify(a)); };
+  $("#fv").onclick = e => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); setFav(id, on); on ? sfx.ok() : sfx.tap(); };
+  $("#shr").onclick = async () => { const u = location.href, t = p.title + " · " + priceTxt(p); try { if (navigator.share) { await navigator.share({ title: t, url: u }); return; } await navigator.clipboard.writeText(u); toast("Link copy ho gaya."); } catch { } };
+  if (!rent) {
+    const emi = () => {
+      const pc = +$("#e1").value, rate = +$("#e2").value, yr = +$("#e3").value, loan = Math.round(p.price * pc / 100), r = rate / 1200, n = yr * 12;
+      const e = r ? loan * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1) : loan / n;
+      $("#e1v").textContent = pc + "% · " + priceTxt({ type: "buy", price: loan }); $("#e2v").textContent = rate.toFixed(1) + "%"; $("#e3v").textContent = yr + " saal";
+      $("#emiv").textContent = rs(Math.round(e)); $("#loanv").textContent = rs(loan); $("#intv").textContent = rs(Math.round(e * n - loan));
+    };
+    $("#emi").oninput = emi; emi();
+  }
   if (!m3 && plan) view3D($("#v3"), plan).catch(() => { const v = $("#v3"); if (v) { v.innerHTML = `<canvas></canvas>`; drawPlan(v.querySelector("canvas"), plan); } });
   const ask = kind => {
     if (role() === "admin") return toast("Admin view mein booking nahi hoti. Customer app par switch karein.");
@@ -595,7 +683,7 @@ async function viewProp(id) {
         try {
           const fees = await api.getFees();
           await api.createBooking({ kind, category: "property", propertyId: p.id, propertyTitle: p.title, targetPartner: p.builderId || "", description: (kind === "visit" ? "Site visit: " : "Callback: ") + p.title + (q ? " · " + q : ""), locality: p.locality, scheduledTime: t ? new Date(t.value).getTime() : Date.now(), leadFee: fees.property }, { name, phone, address: "Property: " + p.title + ", " + p.locality });
-          close(); toast("Request chali gayi. Partner jald call karega."); go("#/bookings");
+          close(); celebrate("Request chali gayi", "Partner jald call karega."); go("#/bookings");
         } catch (er) { e.target.disabled = false; toast(errMsg(er)); }
       };
     });
@@ -603,11 +691,16 @@ async function viewProp(id) {
   $("#sv").onclick = () => ask("visit"); $("#cb").onclick = () => ask("callback");
 }
 function viewBook(pre) {
-  const st = { cat: CATS[pre] && !CATS[pre].hidden ? pre : null }; st.step = st.cat ? 2 : 1;
+  const st = { cat: CATS[pre] && !CATS[pre].hidden ? pre : null, pk: null, est: 0 }; st.step = st.cat ? 2 : 1;
+  const fmtEst = () => st.est > 0 ? `<span class="mut">Andazan kharcha</span><span class="big">${rs(st.est)}</span><span class="mut sm" style="grid-column:1/-1">Final rate partner dekh kar batayega. Platform ka koi extra charge aap par nahi.</span>` : `<span class="mut sm" style="grid-column:1/-1">Ek package chunein ya apna budget likhein.</span>`;
   const draw = () => {
     app().innerHTML = topbar() + `<h2>Service book karein</h2><div class="steps">${[1, 2, 3].map(i => `<i class="${i <= st.step ? "on" : ""}"></i>`).join("")}</div>` + (
       st.step === 1 ? `<p class="mut">Kis kaam ke liye partner chahiye?</p><div class="catpick">${SERVICE_CATS.map(k => `<button data-k="${k}" class="${st.cat === k ? "on" : ""}">${ic(CATS[k].ic, "lg")}${CATS[k].n}</button>`).join("")}</div>`
         : st.step === 2 ? `<div class="glass card"><div class="row"><div class="av">${ic(CATS[st.cat].ic)}</div><div class="grow"><h3>${CATS[st.cat].n}</h3><div class="mut sm">${CATS[st.cat].d}</div></div><button class="btn s" id="chg">Badlein</button></div>
+          <label class="f">Kaunsa kaam?</label>
+          ${(PACKS[st.cat] || []).concat([CUSTOM_PACK]).map(k => `<button class="pack ${st.pk === k.id ? "on" : ""}" data-pk="${k.id}"><span class="rd"></span><span class="grow"><b>${k.n}</b><div class="mut sm">${k.d}</div></span>${k.p ? `<span class="pp">${rs(k.p)}</span>` : ""}</button>`).join("")}
+          <div id="cu" style="display:${st.pk === "custom" ? "block" : "none"}"><label class="f">Aapka budget (₹, kam se kam 100)</label><input class="in" id="ce" type="number" inputmode="numeric" min="100" value="${st.pk === "custom" && st.est ? st.est : ""}"></div>
+          <div class="est" id="es">${fmtEst()}</div>
           <label class="f">Kya problem hai?</label><textarea class="in" id="ds" placeholder="Jaise: kitchen sink se paani tapak raha hai">${esc(st.ds || "")}</textarea>
           <label class="f">Area / locality</label><input class="in" id="lc" placeholder="Deolali Camp, Nashik Road…" value="${esc(st.lc || "")}">
           <label class="f">Kab chahiye?</label><input class="in" id="tm" type="datetime-local" value="${esc(st.tm || "")}">
@@ -616,13 +709,18 @@ function viewBook(pre) {
           <label class="f">Naam</label><input class="in" id="nm" value="${esc(st.nm || U.name)}">
           <label class="f">Mobile</label><input class="in" id="ph" inputmode="numeric" maxlength="10" value="${esc(st.ph || U.phone)}">
           <label class="f">Poora address</label><textarea class="in" id="ad" placeholder="Flat/ghar no., building, landmark">${esc(st.ad || "")}</textarea>
-          <div class="glass card sm mut" style="margin:12px 0 0">${CATS[st.cat].n} · ${esc(st.lc)} · ${when(new Date(st.tm).getTime())}<br>${esc(st.ds)}</div>
+          <div class="est"><span class="mut">${CATS[st.cat].n} · ${esc(st.lc)}</span><span class="big">${rs(st.est)}</span><span class="mut sm" style="grid-column:1/-1">${when(new Date(st.tm).getTime())} · ${esc(st.ds)}</span></div>
           <div class="grid2" style="margin-top:14px"><button class="btn" id="bk2">Wapas</button><button class="btn pri" id="cf">Booking confirm</button></div></div>`);
-    if (st.step === 1) app().querySelectorAll("[data-k]").forEach(b => b.onclick = () => { st.cat = b.dataset.k; st.step = 2; draw(); });
+    if (st.step === 1) app().querySelectorAll("[data-k]").forEach(b => b.onclick = () => { st.cat = b.dataset.k; st.pk = null; st.est = 0; st.step = 2; draw(); });
     if (st.step === 2) {
       if (!st.tm) { const d = new Date(Date.now() + 2 * 36e5); d.setMinutes(0, 0, 0); if (d.getHours() < 9) d.setHours(10); else if (d.getHours() > 20) { d.setDate(d.getDate() + 1); d.setHours(10); } st.tm = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); $("#tm").value = st.tm; }
       $("#chg").onclick = () => { st.step = 1; draw(); };
-      $("#nx").onclick = () => { st.ds = $("#ds").value.trim(); st.lc = $("#lc").value.trim(); st.tm = $("#tm").value; if (st.ds.length < 5) return toast("Problem thoda detail mein likhein."); if (st.lc.length < 2) return toast("Area likhein."); if (!st.tm) return toast("Time chunein."); st.step = 3; draw(); };
+      app().querySelectorAll("[data-pk]").forEach(b => b.onclick = () => {
+        st.pk = b.dataset.pk; const pk = (PACKS[st.cat] || []).find(x => x.id === st.pk); st.est = pk ? pk.p : (+$("#ce").value || 0);
+        app().querySelectorAll("[data-pk]").forEach(x => x.classList.toggle("on", x === b)); $("#cu").style.display = st.pk === "custom" ? "block" : "none"; $("#es").innerHTML = fmtEst();
+      });
+      $("#ce").oninput = e => { st.est = Math.round(+e.target.value || 0); $("#es").innerHTML = fmtEst(); };
+      $("#nx").onclick = () => { st.ds = $("#ds").value.trim(); st.lc = $("#lc").value.trim(); st.tm = $("#tm").value; if (!st.pk) return toast("Pehle kaam chunein."); if (st.pk === "custom" && st.est < 100) return toast("Budget kam se kam ₹100 likhein."); if (st.ds.length < 5) return toast("Problem thoda detail mein likhein."); if (st.lc.length < 2) return toast("Area likhein."); if (!st.tm) return toast("Time chunein."); st.step = 3; draw(); };
     }
     if (st.step === 3) {
       $("#bk2").onclick = () => { st.nm = $("#nm").value; st.ph = $("#ph").value; st.ad = $("#ad").value; st.step = 2; draw(); };
@@ -630,15 +728,19 @@ function viewBook(pre) {
         const name = $("#nm").value.trim(), phone = $("#ph").value.replace(/\D/g, ""), address = $("#ad").value.trim();
         if (name.length < 2 || !/^[6-9]\d{9}$/.test(phone)) return toast("Naam aur sahi mobile number likhein."); if (address.length < 6) return toast("Address likhein.");
         e.target.disabled = true;
-        try { const fees = await api.getFees(); await api.createBooking({ kind: "service", category: st.cat, description: st.ds, locality: st.lc, scheduledTime: new Date(st.tm).getTime(), leadFee: fees[st.cat], targetPartner: "" }, { name, phone, address }); toast("Booking ho gayi! Partner milte hi update milega."); go("#/bookings"); }
-        catch (er) { e.target.disabled = false; toast(errMsg(er)); }
+        try {
+          const pk = (PACKS[st.cat] || []).find(x => x.id === st.pk);
+          await api.createBooking({ kind: "service", category: st.cat, description: (pk ? pk.n + ": " : "") + st.ds, locality: st.lc, scheduledTime: new Date(st.tm).getTime(), pack: st.pk, est: st.est, leadFee: commission(st.est, COMM), targetPartner: "" }, { name, phone, address });
+          celebrate("Booking ho gayi", "Partner milte hi update milega."); go("#/bookings");
+        } catch (er) { e.target.disabled = false; toast(errMsg(er)); }
       };
     }
   };
   draw();
 }
-const bookingTitle = b => b.category === "property" ? (b.kind === "visit" ? "Site visit" : "Callback") : (CATS[b.category] || {}).n || b.category;
-const bIcon = b => b.category === "property" ? "home" : (CATS[b.category] || CATS.plumber).ic;
+const bookingTitle = b => b.kind === "legal" ? ((LEGAL[b.docType] || {}).name || "Legal") + " draft" : b.category === "property" ? (b.kind === "visit" ? "Site visit" : "Callback") : (CATS[b.category] || {}).n || b.category;
+const bIcon = b => b.kind === "legal" ? "stamp" : b.category === "property" ? "home" : (CATS[b.category] || CATS.plumber).ic;
+const legalTl = b => { const i = Math.max(0, LSTEPS.findIndex(x => x[0] === (b.legalStatus || "sent"))); return `<div class="tl">${LSTEPS.map(([k, l], n) => `<div class="${n <= i ? "d" : ""}">${l}</div>`).join("")}</div>`; };
 function viewBookings() {
   app().innerHTML = topbar() + `<h2>Meri bookings</h2><div id="bl"><div class="spin"></div></div>`;
   unsubs.push(api.watchMyBookings(list => {
@@ -646,8 +748,10 @@ function viewBookings() {
     bl.innerHTML = list.length ? list.map(b => { const [sl, sc] = STATUS[b.status] || [b.status, ""]; return `<div class="glass" style="padding:14px;margin:10px 0">
       <div class="row"><div class="av">${ic(bIcon(b))}</div><div class="grow"><h3>${esc(bookingTitle(b))}</h3><div class="mut sm">${ic("cal")} ${when(b.scheduledTime)} · ${esc(b.locality)}</div></div><span class="chip ${sc}">${sl}</span></div>
       <p class="sm" style="margin:8px 0 0">${esc(b.description)}</p>
-      ${b.status === "pending" ? `<div class="lock">${ic("info")} Partner dhoonda ja raha hai. Accept hote hi yahan naam aur number aa jayega.</div><button class="btn s" data-x="${b.id}" style="margin-top:8px">Cancel</button>` : ""}
-      ${b.status === "accepted" ? `<div class="unl row"><div class="grow"><b>${esc(b.partnerName)}</b><div class="mut sm">Aapka partner</div></div>${b.partnerPhone ? `<a class="btn s pri" href="tel:${esc(b.partnerPhone)}">${ic("phone")} Call</a>` : ""}</div>` : ""}
+      ${b.est ? `<div class="mut sm" style="margin-top:4px">Andazan kharcha: <b>${rs(b.est)}</b></div>` : ""}
+      ${b.kind === "legal" ? legalTl(b) + (b.legalNote ? `<div class="note">${ic("info")}<span>${esc(b.legalNote)}</span></div>` : "") + `<a class="btn s cy" style="margin-top:8px" href="#/draft/${b.id}">${ic("file")} Draft dekhein</a>` : ""}
+      ${b.status === "pending" ? `<div class="lock">${ic("info")} ${b.kind === "legal" ? "Lawyer dhoonda ja raha hai. Accept hote hi aapka draft unhe dikh jayega." : "Partner dhoonda ja raha hai. Accept hote hi yahan naam aur number aa jayega."}</div><button class="btn s" data-x="${b.id}" style="margin-top:8px">Cancel</button>` : ""}
+      ${b.status === "accepted" ? `<div class="unl row"><div class="grow"><b>${esc(b.partnerName)}</b><div class="mut sm">${b.kind === "legal" ? "Aapka lawyer" : "Aapka partner"}</div></div>${b.partnerPhone ? `<a class="btn s pri" href="tel:${esc(b.partnerPhone)}">${ic("phone")} Call</a>` : ""}</div>` : ""}
       ${b.status === "completed" ? `<div class="row wrap" style="margin-top:10px"><span class="warranty">${ic("shield")} ${CFG.warrantyDays}-Day Service Warranty</span><a class="btn s cy" href="#/invoice/${b.id}">${ic("file")} Bill dekhein</a></div>` : ""}
     </div>`; }).join("") : `<div class="empty glass">${ic("list")}<p>Abhi koi booking nahi.</p><a class="btn pri" href="#/book">Service book karein</a></div>`;
     bl.querySelectorAll("[data-x]").forEach(x => x.onclick = () => api.cancelBooking(x.dataset.x).then(() => toast("Booking cancel ho gayi.")).catch(e => toast(errMsg(e))));
@@ -681,19 +785,19 @@ async function invoicePDF(inv) {
   const { jsPDF } = window.jspdf, d = new jsPDF({ unit: "pt", format: "a4" }), W = 595;
   const logo = await new Promise(ok => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); c.width = c.height = 128; c.getContext("2d").drawImage(i, 0, 0, 128, 128); ok(c.toDataURL("image/png")); }; i.onerror = () => ok(null); i.src = "icon-192.png"; });
   const money = n => "Rs. " + Number(n).toLocaleString("en-IN");
-  d.setFillColor(5, 14, 26); d.rect(0, 0, W, 120, "F"); d.setFillColor(227, 170, 60); d.rect(0, 120, W, 4, "F");
+  d.setFillColor(232, 237, 247); d.rect(0, 0, W, 120, "F"); d.setFillColor(74, 116, 245); d.rect(0, 120, W, 4, "F");
   if (logo) d.addImage(logo, "PNG", 40, 32, 56, 56);
-  d.setTextColor(246, 213, 138); d.setFont("helvetica", "bold"); d.setFontSize(24); d.text(CFG.brand, 110, 62);
-  d.setTextColor(200, 190, 180); d.setFont("helvetica", "normal"); d.setFontSize(10); d.text(CFG.by + "  |  quranicscience.info/ghar  |  +91 92725 27913", 110, 80);
-  d.setTextColor(255, 255, 255); d.setFont("helvetica", "bold"); d.setFontSize(13); d.text("SERVICE INVOICE", W - 40, 52, { align: "right" });
+  d.setTextColor(47, 85, 212); d.setFont("helvetica", "bold"); d.setFontSize(24); d.text(CFG.brand, 110, 62);
+  d.setTextColor(90, 103, 133); d.setFont("helvetica", "normal"); d.setFontSize(10); d.text(CFG.by + "  |  +91 92725 27913", 110, 80);
+  d.setTextColor(15, 26, 51); d.setFont("helvetica", "bold"); d.setFontSize(13); d.text("SERVICE INVOICE", W - 40, 52, { align: "right" });
   d.setFont("helvetica", "normal"); d.setFontSize(11); d.text("No. " + inv.number, W - 40, 70, { align: "right" }); d.text("Date: " + day(inv.createdAt), W - 40, 86, { align: "right" });
   let y = 170;
   const kv = (k, v, x) => { d.setFont("helvetica", "normal"); d.setFontSize(9); d.setTextColor(120, 110, 105); d.text(k.toUpperCase(), x, y); d.setFont("helvetica", "bold"); d.setFontSize(12); d.setTextColor(30, 24, 26); d.text(String(v || "-"), x, y + 16); };
   kv("Billed to", inv.customerName, 40); kv("Service partner", inv.partnerName, 300); y += 46;
   kv("Service", (CATS[inv.category] || {}).n || "Property", 40); kv("Partner phone", inv.partnerPhone, 300); y += 60;
-  d.setFillColor(246, 240, 230); d.rect(40, y, W - 80, 28, "F"); d.setTextColor(30, 24, 26); d.setFontSize(10); d.setFont("helvetica", "bold"); d.text("Description", 52, y + 18); d.text("Amount", W - 52, y + 18, { align: "right" }); y += 46;
+  d.setFillColor(232, 237, 247); d.rect(40, y, W - 80, 28, "F"); d.setTextColor(30, 24, 26); d.setFontSize(10); d.setFont("helvetica", "bold"); d.text("Description", 52, y + 18); d.text("Amount", W - 52, y + 18, { align: "right" }); y += 46;
   d.setFont("helvetica", "normal"); d.setFontSize(11); const lines = d.splitTextToSize(inv.description + (inv.note ? "\nWork done: " + inv.note : ""), 360); d.text(lines, 52, y); d.text(money(inv.amount), W - 52, y, { align: "right" }); y += lines.length * 14 + 20;
-  d.setDrawColor(227, 170, 60); d.setLineWidth(1); d.line(40, y, W - 40, y); y += 26;
+  d.setDrawColor(74, 116, 245); d.setLineWidth(1); d.line(40, y, W - 40, y); y += 26;
   d.setFont("helvetica", "bold"); d.setFontSize(15); d.text("Total", 52, y); d.text(money(inv.amount), W - 52, y, { align: "right" }); y += 46;
   const till = inv.createdAt + inv.warrantyDays * 864e5;
   d.setFillColor(225, 247, 236); d.setDrawColor(60, 180, 120); d.roundedRect(40, y, W - 80, 68, 10, 10, "FD");
@@ -701,7 +805,7 @@ async function invoicePDF(inv) {
   d.setFont("helvetica", "normal"); d.setFontSize(10); d.text("Valid till " + day(till) + ". Agar isi kaam mein dobara problem ho to WhatsApp +91 92725 27913 par invoice number ke saath batayein.", 60, y + 46, { maxWidth: W - 120 });
   y += 104; d.setTextColor(140, 130, 125); d.setFontSize(9);
   d.text("Yeh bill Ghar Saathi platform par record hai. Invoice number " + inv.number + " se app mein verify karein.", 40, y, { maxWidth: W - 80 });
-  d.text("Shukriya! Ghar Saathi by Quranic Science", W / 2, 800, { align: "center" });
+  d.text("Thank you for choosing Ghar Saathi", W / 2, 800, { align: "center" });
   return new File([d.output("blob")], `GharSaathi-${inv.number}.pdf`, { type: "application/pdf" });
 }
 
@@ -726,8 +830,10 @@ async function viewPartnerProfile(first) {
   };
 }
 function leadCard(b) {
-  return `<div class="glass" style="padding:14px;margin:10px 0"><div class="row"><div class="av">${ic(bIcon(b))}</div><div class="grow"><h3>${esc(bookingTitle(b))} · ${esc(b.customerName)}</h3><div class="mut sm">${ic("pin")} ${esc(b.locality)} · ${ic("cal")} ${when(b.scheduledTime)}</div></div><span class="chip gold">${rs(b.leadFee)}</span></div>
+  const net = b.est ? b.est - b.leadFee : 0;
+  return `<div class="glass" style="padding:14px;margin:10px 0"><div class="row"><div class="av">${ic(bIcon(b))}</div><div class="grow"><h3>${esc(bookingTitle(b))}${b.kind === "legal" ? "" : " · " + esc(b.customerName)}</h3><div class="mut sm">${ic("pin")} ${esc(b.locality)} · ${ic("cal")} ${when(b.scheduledTime)}</div></div><span class="chip gold">${rs(b.leadFee)}</span></div>
     <p class="sm" style="margin:8px 0 0">${esc(b.description)}</p>
+    ${b.est ? `<div class="est"><span class="mut">Job ka andaza</span><b>${rs(b.est)}</b><span class="mut">Hamara commission (${commissionNote(b.est, COMM)})</span><b>${rs(b.leadFee)}</b><span class="mut">Aapki andazan kamai</span><b style="color:var(--ok)">${rs(net)}</b></div>` : ""}
     <div class="lock">${ic("lock")} Customer ka number aur poora address accept karne ke baad hi dikhega.</div>
     <button class="btn pri full" data-a="${b.id}" style="margin-top:10px">${ic("unlock")} Accept & Unlock · ${rs(b.leadFee)} wallet se</button></div>`;
 }
@@ -746,9 +852,11 @@ function viewLeads() {
     const b = L.find(x => x.id === btn.dataset.a); btn.disabled = true;
     try {
       const c = await api.acceptLead(b.id);
-      sheet(`<div style="text-align:center"><div class="av" style="margin:0 auto;background:rgba(60,207,142,.15);color:var(--ok)">${ic("unlock")}</div><h2>Lead unlock ho gayi</h2><p class="mut sm">${rs(b.leadFee)} wallet se kata.</p></div>
+      sfx.unlock(); burst(innerWidth / 2, innerHeight * .35, 16);
+      sheet(`<div style="text-align:center"><div class="av" style="margin:0 auto;color:var(--ok)">${ic("unlock")}</div><h2 style="justify-content:center">Lead unlock ho gayi</h2><p class="mut sm">${rs(b.leadFee)} wallet se kata.</p></div>
         <div class="unl"><b>${esc(c.name)}</b><div>${esc(c.phone)}</div><div class="mut sm">${esc(c.address)}</div></div>
-        <div class="grid2" style="margin-top:14px"><a class="btn pri" href="tel:${esc(c.phone)}">${ic("phone")} Call</a><a class="btn cy" href="${waLink("91" + c.phone, `Assalamu Alaikum ${firstName(c.name)}, main ${P.name}, Ghar Saathi se. Aapke ${bookingTitle(b)} ke kaam ke liye.`)}" target="_blank">${ic("wa")} WhatsApp</a></div>
+        <div class="grid2" style="margin-top:14px"><a class="btn pri" href="tel:${esc(c.phone)}">${ic("phone")} Call</a><a class="btn cy" href="${waLink("91" + c.phone, `Hello ${firstName(c.name)}, main ${P.name}, Ghar Saathi se. Aapke ${bookingTitle(b)} ke kaam ke liye.`)}" target="_blank">${ic("wa")} WhatsApp</a></div>
+        ${b.kind === "legal" ? `<a class="btn cy full" data-close style="margin-top:10px" href="#/draft/${b.id}">${ic("file")} Draft dekhein</a>` : ""}
         <a class="btn full" data-close style="margin-top:10px" href="#/jobs">Mere kaam mein dekhein</a>`);
     } catch (e) {
       btn.disabled = false;
@@ -768,9 +876,11 @@ function viewJobs() {
     const l = L.filter(b => b.status === S);
     jl.innerHTML = l.length ? l.map(b => `<div class="glass" style="padding:14px;margin:10px 0"><div class="row"><div class="av">${ic(bIcon(b))}</div><div class="grow"><h3>${esc(bookingTitle(b))}</h3><div class="mut sm">${ic("cal")} ${when(b.scheduledTime)} · ${esc(b.locality)}</div></div><span class="chip ${STATUS[b.status][1]}">${STATUS[b.status][0]}</span></div>
       <p class="sm" style="margin:8px 0 0">${esc(b.description)}</p><div class="unl" data-c="${b.id}"><span class="mut sm">Contact load ho raha hai…</span></div>
+      ${b.kind === "legal" ? `${legalTl(b)}<div class="row wrap" style="gap:6px;margin-top:8px">${LSTEPS.slice(1).map(([k, l]) => `<button class="btn s ${b.legalStatus === k ? "pri" : ""}" data-ls="${b.id}|${k}">${l}</button>`).join("")}</div><a class="btn s cy" style="margin-top:8px" href="#/draft/${b.id}">${ic("file")} Draft dekhein</a>` : ""}
       ${b.status === "accepted" ? `<button class="btn pri full" data-bill="${b.id}" style="margin-top:10px">${ic("file")} Generate Official Bill</button>` : `<a class="btn s cy" style="margin-top:10px" href="#/invoice/${b.id}">${ic("file")} Bill dekhein</a>`}</div>`).join("")
       : `<div class="empty glass">${ic("list")}<p>${S === "accepted" ? "Koi chalta kaam nahi. Leads tab se kaam lein." : "Abhi tak koi kaam pura nahi hua."}</p></div>`;
     jl.querySelectorAll("[data-c]").forEach(async el => { try { const c = await api.getContact(el.dataset.c); el.innerHTML = `<div class="row"><div class="grow"><b>${esc(c.name)}</b> · ${esc(c.phone)}<div class="mut sm">${esc(c.address)}</div></div><a class="btn s pri" href="tel:${esc(c.phone)}">${ic("phone")}</a></div>`; } catch { el.innerHTML = '<span class="mut sm">Contact nahi mila</span>'; } });
+    jl.querySelectorAll("[data-ls]").forEach(btn => btn.onclick = async () => { const [id, k] = btn.dataset.ls.split("|"); try { await api.setLegalStatus(id, k, ""); sfx.ok(); toast("Status update ho gaya."); } catch (e) { toast(errMsg(e)); } });
     jl.querySelectorAll("[data-bill]").forEach(btn => btn.onclick = () => billSheet(L.find(x => x.id === btn.dataset.bill)));
   };
   $("#jt").onclick = e => { const b = e.target.closest("button"); if (b) { S = b.dataset.s; draw(); } };
@@ -791,11 +901,11 @@ function billSheet(b) {
   });
 }
 function viewWallet() {
-  app().innerHTML = topbar() + `<div class="glass card" style="padding:20px"><div class="mut sm">Wallet balance</div><div class="price" style="font-size:38px" id="bal">…</div><p class="mut sm" style="margin:0">Har lead accept karne par fee isi se katti hai.<span id="fee"></span></p>
+  app().innerHTML = topbar() + `<div class="glass card" style="padding:20px"><div class="mut sm">Wallet balance</div><div class="price" style="font-size:38px" id="bal">…</div><p class="mut sm" style="margin:0">Har lead accept karne par commission isi se katta hai.<span id="fee"></span></p>
     <div class="grid2" style="margin-top:14px">${[200, 500, 1000, 2000].map(a => `<button class="btn ${a === 500 ? "pri" : ""}" data-r="${a}">${rs(a)}</button>`).join("")}</div>
     <p class="sm mut" style="margin:10px 0 0">Amount dabane par WhatsApp khulega. UPI se payment bhej kar screenshot bhejein, admin wallet mein jod dega.</p></div>
     <h2>Hisaab</h2><div id="tl"><div class="spin"></div></div>`;
-  api.getFees().then(f => unsubs.push(api.watchPartner(p => { const e = $("#fee"); if (p && e) e.textContent = " Aapki category: " + rs(p.category === "builder" ? f.property : f[p.category]) + " / lead."; })));
+  api.getFees().then(f => unsubs.push(api.watchPartner(p => { const e = $("#fee"); if (!p || !e) return; const c = COMM, lo = c.fixed[0], hi = c.fixed[c.fixed.length - 1]; e.textContent = p.category === "builder" ? " Property lead: " + rs(f.property) + "." : ` Chhote kaam (${rs(hi[0])} tak): ${rs(lo[1])} se ${rs(hi[1])} flat. Usse bade kaam: ${c.pct[c.pct.length - 1][1]} se ${c.pct[0][1]}%.`; })));
   unsubs.push(api.watchPartner(p => { const e = $("#bal"); if (p && e) e.textContent = rs(p.wallet); }));
   app().querySelectorAll("[data-r]").forEach(a => a.onclick = () => open(waLink(CFG.wa, `Ghar Saathi wallet recharge: ${rs(a.dataset.r)}\nPartner: ${U.name} (${U.phone})\nUPI payment ka screenshot bhej raha hoon.`), "_blank"));
   unsubs.push(api.watchTxns(l => {
@@ -809,19 +919,34 @@ function adminGuard() { if (!U.isAdmin) { go("#/"); return false; } return true;
 async function viewAdmin() {
   if (!adminGuard()) return;
   app().innerHTML = topbar(`<span class="chip cyan">Admin</span>`) + `<h2>Overview</h2><div class="grid2" id="k"><div class="spin"></div></div>
-    <h2>Lead fees (partner se)</h2><div class="glass card" id="fz"><div class="spin"></div></div>`;
-  const [users, txns, fees, props] = await Promise.all([api.listUsers().catch(() => []), api.allTxns().catch(() => []), api.getFees(), api.listAllProps().catch(() => [])]);
+    <h2>${ic("wallet")} Commission (partner se)</h2><div class="glass card" id="fz"><div class="spin"></div></div>`;
+  const [users, txns, fees, props, comm] = await Promise.all([api.listUsers().catch(() => []), api.allTxns().catch(() => []), api.getFees(), api.listAllProps().catch(() => []), api.getComm().catch(() => mergeComm(null))]);
   if (!$("#k")) return;
   let B = [], PS = [];
   const draw = () => {
     const k = $("#k"); if (!k) return;
-    const rev = txns.filter(t => t.type === "debit").reduce((s, t) => s + t.amount, 0), rch = txns.filter(t => t.type === "credit").reduce((s, t) => s + t.amount, 0), pend = PS.filter(p => !p.verified).length;
-    k.innerHTML = [["Users", users.length], ["Partners", PS.length + (pend ? ` <small class="mut" style="font-size:12px">(${pend} verify baaki)</small>` : "")], ["Bookings", B.length], ["Pending leads", B.filter(b => b.status === "pending").length], ["Lead revenue", rs(rev)], ["Wallet recharge", rs(rch)], ["Kaam pure", B.filter(b => b.status === "completed").length], ["Properties", props.length]].map(([a, b]) => `<div class="glass kpi"><b>${b}</b><span>${a}</span></div>`).join("");
+    const rev = txns.filter(t => t.type === "debit").reduce((x, t) => x + t.amount, 0), rch = txns.filter(t => t.type === "credit").reduce((x, t) => x + t.amount, 0), pend = PS.filter(q => !q.verified).length;
+    const lg = B.filter(b => b.kind === "legal");
+    k.innerHTML = [["Users", users.length], ["Partners", PS.length + (pend ? ` <small class="mut" style="font-size:12px">(${pend} verify baaki)</small>` : "")], ["Bookings", B.length], ["Pending leads", B.filter(b => b.status === "pending").length], ["Commission revenue", `<span data-roll="${rev}">${rs(rev)}</span>`], ["Wallet recharge", `<span data-roll="${rch}">${rs(rch)}</span>`], ["Kaam pure", B.filter(b => b.status === "completed").length], ["Legal drafts", `${lg.length} <small class="mut" style="font-size:12px">(${lg.filter(b => b.status === "pending").length} lawyer ka intezar)</small>`], ["Properties", props.length]].map(([a, b]) => `<div class="glass kpi"><b>${b}</b><span>${a}</span></div>`).join("");
   };
   unsubs.push(api.watchAllBookings(l => { B = l; draw(); }));
   unsubs.push(api.watchAllPartners(l => { PS = l; draw(); }));
-  $("#fz").innerHTML = Object.keys(DEFAULT_FEES).map(k => `<div class="row" style="margin:6px 0"><div class="grow">${k === "property" ? "Site visit / callback" : CATS[k].n}</div><input class="in" style="width:110px" type="number" data-f="${k}" value="${fees[k]}"></div>`).join("") + `<button class="btn pri full" id="sf" style="margin-top:10px">Fees save</button>`;
-  $("#sf").onclick = async () => { const f = {}; $("#fz").querySelectorAll("[data-f]").forEach(i => f[i.dataset.f] = Math.max(0, Math.round(+i.value || 0))); try { await api.saveFees(f); toast("Fees save ho gayi."); } catch (e) { toast(errMsg(e)); } };
+  const num = (k, v, w = 96, extra = "") => `<input class="in" style="width:${w}px;min-height:44px;padding:8px 12px" type="number" inputmode="numeric" data-k="${k}" value="${v}" ${extra}>`;
+  $("#fz").innerHTML = `<div class="mut sm">Chhote kaam: flat commission</div>` + comm.fixed.map((r, i) => `<div class="row" style="margin:6px 0"><span class="grow sm">₹ ${num("fu" + i, r[0])} tak</span><span class="sm">commission ₹</span>${num("ff" + i, r[1], 78)}</div>`).join("")
+    + `<div class="mut sm" style="margin-top:14px">Bade kaam (flat slab ke upar): percent</div>` + comm.pct.map((r, i, a) => `<div class="row" style="margin:6px 0"><span class="grow sm">${i === a.length - 1 ? "Baaki sab" : "₹ " + num("pu" + i, r[0]) + " tak"}</span>${num("pp" + i, r[1], 70)}<span class="sm">%</span></div>`).join("")
+    + `<div class="row" style="margin:10px 0 0"><span class="grow sm">Kam se kam commission ₹</span>${num("min", comm.min, 78)}</div>`
+    + `<div class="row" style="margin:6px 0"><span class="grow sm">Property site visit lead ₹</span>${num("prop", fees.property, 78)}</div>`
+    + `<div class="mut sm" style="margin-top:14px">Lawyer ka draft package (customer se)</div>` + Object.keys(LEGAL).map(k => `<div class="row" style="margin:6px 0"><span class="grow sm">${LEGAL[k].name}</span><span class="sm">₹</span>${num("lp_" + k, comm.prices["legal_" + k], 90)}</div>`).join("")
+    + `<button class="btn pri full" id="sf" style="margin-top:14px">Save commission</button>`;
+  $("#sf").onclick = async () => {
+    const v = k => Math.max(0, Math.round(+$("#fz").querySelector(`[data-k="${k}"]`).value || 0));
+    const c = { fixed: comm.fixed.map((r, i) => [v("fu" + i), v("ff" + i)]), pct: comm.pct.map((r, i, a) => [i === a.length - 1 ? 1e12 : v("pu" + i), v("pp" + i)]), min: v("min"), prices: {} };
+    Object.keys(LEGAL).forEach(k => c.prices["legal_" + k] = v("lp_" + k));
+    for (let i = 1; i < c.fixed.length; i++) if (c.fixed[i][0] <= c.fixed[i - 1][0]) return toast("Slab ki limit badhti hui honi chahiye.");
+    if (c.fixed.some(r => r[1] > 40)) return toast("Flat commission ₹40 se zyada nahi rakh sakte.");
+    if (c.pct.some(r => r[1] > 5)) return toast("Percent 5 se zyada nahi rakh sakte.");
+    try { await api.saveComm(c); await api.saveFees({ ...fees, property: v("prop") }); COMM = mergeComm(c); sfx.ok(); toast("Commission save ho gaya."); } catch (e) { toast(errMsg(e)); }
+  };
 }
 function viewAPartners() {
   if (!adminGuard()) return;
@@ -872,6 +997,8 @@ async function viewAProp(id) {
     <div class="grid2"><div>${F("price", "Price (₹, rent = mahina)", "number")}</div><div>${F("sqft", "Area (sq ft)", "number")}</div></div>
     <div class="grid2"><div>${F("locality", "Locality", "text", "Deolali Camp")}</div><div>${F("city", "Shehar")}</div></div>
     <div class="grid2"><div>${F("floor", "Floor", "text", "3rd of 5")}</div><div>${F("furnish", "Furnishing", "text", "Semi-furnished")}</div></div>
+    <div class="grid2"><div>${F("deposit", "Deposit (₹, rent par)", "number")}</div><div>${F("maint", "Maintenance (₹/mahina)", "number")}</div></div>
+    ${F("amen", "Amenities (comma se alag)", "text", "Lift, Parking, Security")}
     <label class="f">Type</label><select class="in" id="f_bhk">${["1rk", "1bhk", "2bhk", "3bhk", "shop"].map(k => `<option value="${k}" ${p.bhk === k ? "selected" : ""}>${k.toUpperCase()}</option>`).join("")}</select>
     <label class="f">Description</label><textarea class="in" id="f_desc">${esc(p.desc || "")}</textarea>
     ${F("photo", "Photo link (optional)", "url", "https://…jpg")}
@@ -887,7 +1014,7 @@ async function viewAProp(id) {
   ty.onclick = e => { const b = e.target.closest("button"); if (!b) return; type = b.dataset.t; sync(); const d = $("#f_docs"); if (!d.value.trim() || d.value.trim() === DOCS[type === "rent" ? "buy" : "rent"].join("\n")) d.value = DOCS[type].join("\n"); };
   $("#sv").onclick = async e => {
     const v = k => $("#f_" + k).value.trim();
-    const d = { ...(isNew ? {} : { id: p.id }), type, title: v("title"), price: Math.round(+v("price")), sqft: Math.round(+v("sqft")), locality: v("locality"), city: v("city"), floor: v("floor"), furnish: v("furnish"), bhk: v("bhk"), desc: v("desc"), photo: v("photo"), video: v("video"), model3d: v("model3d"), plan: v("plan"), planJson: v("planJson"), builderId: v("builderId"), docs: v("docs").split("\n").map(s => s.trim()).filter(Boolean), live: $("#f_live").checked };
+    const d = { ...(isNew ? {} : { id: p.id }), type, title: v("title"), price: Math.round(+v("price")), sqft: Math.round(+v("sqft")), locality: v("locality"), city: v("city"), floor: v("floor"), furnish: v("furnish"), deposit: Math.round(+v("deposit")) || 0, maint: Math.round(+v("maint")) || 0, amen: v("amen"), bhk: v("bhk"), desc: v("desc"), photo: v("photo"), video: v("video"), model3d: v("model3d"), plan: v("plan"), planJson: v("planJson"), builderId: v("builderId"), docs: v("docs").split("\n").map(s => s.trim()).filter(Boolean), live: $("#f_live").checked };
     if (d.title.length < 4 || !(d.price > 0) || d.locality.length < 2) return toast("Title, price aur locality zaroori hain.");
     if (d.planJson) { try { JSON.parse(d.planJson); } catch { return toast("Room layout JSON sahi nahi."); } }
     e.target.disabled = true;
@@ -903,10 +1030,126 @@ function viewABookings() {
     $("#st").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.s === S));
     const l = L.filter(b => S === "all" || b.status === S);
     tb.innerHTML = l.length ? l.map(b => `<tr><td>${when(b.createdAt)}</td><td><b>${esc(bookingTitle(b))}</b><div class="mut">${esc(b.locality)} · ${esc(b.customerName)}</div></td><td><span class="chip ${(STATUS[b.status] || [])[1]}">${(STATUS[b.status] || [b.status])[0]}</span></td><td>${esc(b.partnerName || "—")}${b.status !== "pending" && b.partnerId ? `<div class="mut">${rs(b.leadFee)}</div>` : ""}</td><td><button class="btn s" data-c="${b.id}">${ic("user")}</button></td></tr>`).join("") : `<tr><td colspan="5" class="mut">Koi booking nahi.</td></tr>`;
-    tb.querySelectorAll("[data-c]").forEach(x => x.onclick = async () => { try { const c = await api.getContact(x.dataset.c); const b = L.find(y => y.id === x.dataset.c); sheet(`<h3>${esc(bookingTitle(b))}</h3><p class="sm">${esc(b.description)}</p><div class="unl"><b>${esc(c.name)}</b> · ${esc(c.phone)}<div class="mut sm">${esc(c.address)}</div></div><div class="grid2" style="margin-top:12px"><a class="btn pri" href="tel:${esc(c.phone)}">${ic("phone")} Call</a>${b.invoiceId ? `<a class="btn cy" href="#/invoice/${b.id}" data-close>${ic("file")} Bill</a>` : `<button class="btn" data-close>Band</button>`}</div>`); } catch (e) { toast(errMsg(e)); } });
+    tb.querySelectorAll("[data-c]").forEach(x => x.onclick = async () => { try { const c = await api.getContact(x.dataset.c); const b = L.find(y => y.id === x.dataset.c); sheet(`<h3>${esc(bookingTitle(b))}</h3><p class="sm">${esc(b.description)}</p><div class="unl"><b>${esc(c.name)}</b> · ${esc(c.phone)}<div class="mut sm">${esc(c.address)}</div></div>${b.kind === "legal" ? `<a class="btn cy full" data-close style="margin-top:12px" href="#/draft/${b.id}">${ic("file")} Draft dekhein</a>` : ""}<div class="grid2" style="margin-top:12px"><a class="btn pri" href="tel:${esc(c.phone)}">${ic("phone")} Call</a>${b.invoiceId ? `<a class="btn cy" href="#/invoice/${b.id}" data-close>${ic("file")} Bill</a>` : `<button class="btn" data-close>Band</button>`}</div>`); } catch (e) { toast(errMsg(e)); } });
   };
   $("#st").onclick = e => { const b = e.target.closest("button"); if (b) { S = b.dataset.s; draw(); } };
   unsubs.push(api.watchAllBookings(l => { L = l; draw(); }));
+}
+
+/* ---------- legal documents ---------- */
+const LS = "gs_drafts";
+const lsGet = () => { try { return JSON.parse(localStorage.getItem(LS) || "{}"); } catch { return {}; } };
+const lsSet = o => { try { localStorage.setItem(LS, JSON.stringify(o)); } catch { } };
+const PL = t => t === "sale" ? ["Seller", "Buyer"] : ["Owner", "Tenant"];
+function feeHTML(type, f) {
+  const [a, b] = PL(type), tot = f.p1 + f.p2, pa = tot ? Math.round(f.p1 * 100 / tot) : 50;
+  return `<div class="fee">${f.items.map(i => `<div class="fr"><span>${esc(i.n)}</span><b>${i.amt == null ? "State ke hisab se" : rs(i.amt)}</b><div class="n">${esc(i.note || "")}</div>${i.amt == null ? "" : `<div class="n who">${a} ${rs(i.p1)} · ${b} ${rs(i.p2)}</div>`}</div>`).join("")}</div>
+    ${tot ? `<div class="fbar"><i style="width:${pa}%"></i><i style="width:${100 - pa}%"></i></div>` : ""}
+    <div class="split2"><div><span class="mut sm">${a} dega</span><b data-roll="${f.p1}">${rs(f.p1)}</b></div><div><span class="mut sm">${b} dega</span><b data-roll="${f.p2}">${rs(f.p2)}</b></div></div>
+    ${(f.info || []).map(t => `<div class="note">${ic("info")}<span>${esc(t)}</span></div>`).join("")}
+    <div class="note">${ic("shield")}<span>Lawyer fee mein hamari service shamil hai. Upar se koi extra platform charge nahi.</span></div>`;
+}
+function viewLegal() {
+  const saved = lsGet(), sk = Object.keys(saved).filter(k => LEGAL[k] && saved[k].d);
+  app().innerHTML = topbar() + `<h2>${ic("stamp")} Legal documents</h2>
+    <p class="mut" style="margin-top:-4px">Sirf naam aur property ki detail dijiye. Poora draft, saari fees aur kaun kitna dega, sab ek jagah. Phir ek tap mein lawyer ko bhej dein.</p>
+    <div class="lcards">${["ll", "rent", "sale"].map(k => `<div class="lcard" data-t="${k}"><div class="av">${ic(LEGAL[k].ic)}</div><div class="grow"><h3>${LEGAL[k].name}</h3><div class="mut sm">${LEGAL[k].desc}</div><div class="row wrap" style="gap:6px;margin-top:8px"><span class="chip">${LEGAL[k].tag}</span><span class="chip gold">Lawyer fee ${rs(COMM.prices["legal_" + k])}</span></div></div><span style="transform:rotate(180deg);color:var(--mut)">${ic("back")}</span></div>`).join("")}</div>
+    ${sk.length ? `<h2>Adhoore drafts</h2>${sk.map(k => `<div class="glass" style="padding:12px 14px;margin:8px 0"><div class="row"><div class="grow"><b>${LEGAL[k].name}</b><div class="mut sm">${esc(saved[k].d.addr || saved[k].d.loc || "Draft")} · ${when(saved[k].t)}</div></div><button class="btn s pri" data-r="${k}">Jaari rakhein</button></div></div>`).join("")}` : ""}
+    <h2>Kaise kaam karta hai</h2>
+    <div class="glass card"><div class="how"><div><i>1</i>Details bharein</div><div><i>2</i>Draft ban jata hai</div><div><i>3</i>Fees dekhein</div><div><i>4</i>Lawyer ko bhejein</div></div>
+    <div class="note">${ic("lock")}<span>Aapka naam aur number lawyer ko tabhi dikhta hai jab woh aapka kaam accept kare.</span></div></div>`;
+  app().querySelectorAll("[data-t]").forEach(c => c.onclick = () => go("#/lnew/" + c.dataset.t));
+  app().querySelectorAll("[data-r]").forEach(c => c.onclick = () => go("#/lnew/" + c.dataset.r));
+}
+async function viewLegalNew(type, pid) {
+  const L = LEGAL[type]; if (!L) return go("#/legal");
+  let pre = {};
+  if (pid) {
+    const pr = await api.getProp(pid).catch(() => null);
+    if (pr) pre = type === "sale" ? { addr: pr.title, loc: pr.locality, city: pr.city, sqft: pr.sqft, price: pr.price, token: Math.round(pr.price * .05), floor: pr.floor }
+      : { addr: pr.title, loc: pr.locality, city: pr.city, sqft: pr.sqft, rent: pr.price, dep: pr.deposit || pr.price * 3, ptype: ({ "1rk": "1RK", "1bhk": "1BHK", "2bhk": "2BHK", "3bhk": "3BHK", shop: "Shop" })[pr.bhk] || "2BHK", furn: /^semi/i.test(pr.furnish || "") ? "Semi-furnished" : /^furnished/i.test(pr.furnish || "") ? "Furnished" : "Unfurnished" };
+  }
+  const old = pid ? null : lsGet()[type];
+  const st = { step: 0, d: defaultsFor(type, { ...(old ? old.d : {}), ...pre }) };
+  const persist = () => { const o = lsGet(); o[type] = { d: st.d, t: Date.now() }; lsSet(o); };
+  const NS = L.steps.length;
+  const fld = f => {
+    const v = st.d[f.k] ?? "", base = `data-k="${f.k}"`;
+    const inner = f.t === "area" ? `<textarea class="in" ${base} placeholder="${esc(f.ph || "")}">${esc(v)}</textarea>`
+      : f.t === "select" ? `<select class="in" ${base}>${f.o.map(([val, l]) => `<option value="${esc(val)}" ${String(v) === String(val) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
+        : `<input class="in" ${base} type="${f.t === "number" ? "number" : f.t === "date" ? "date" : f.t === "tel" ? "tel" : "text"}" ${f.t === "number" ? 'inputmode="numeric"' : ""} value="${esc(v)}" placeholder="${esc(f.ph || "")}">`;
+    return `<div><label class="f">${esc(f.l)}${f.req ? " *" : ""}</label>${inner}</div>`;
+  };
+  const formStep = () => {
+    const fs = L.steps[st.step].f; let out = "", i = 0;
+    while (i < fs.length) { if (fs[i].half && fs[i + 1] && fs[i + 1].half) { out += `<div class="grid2">${fld(fs[i])}${fld(fs[i + 1])}</div>`; i += 2; } else { out += fld(fs[i]); i++; } }
+    app().innerHTML = topbar() + `<a class="back" id="bk">${ic("back")} ${st.step ? "Pichla step" : "Legal documents"}</a><h2>${ic(L.ic)} ${L.name}</h2>
+      <div class="steps">${[...Array(NS + 1)].map((_, n) => `<i class="${n <= st.step ? "on" : ""}"></i>`).join("")}</div>
+      <div class="glass card" style="margin-top:6px"><h3>${esc(L.steps[st.step].t)}</h3>${out}
+      <div class="note">${ic("lock")}<span>Aadhaar ya PAN number yahan nahi maange jaate. Sign ke waqt lawyer ke saath bharein.</span></div>
+      <button class="btn pri full" id="nx" style="margin-top:14px">${st.step === NS - 1 ? "Draft banayein" : "Aage"}</button></div>`;
+    $("#bk").onclick = () => { collect(); st.step ? (st.step--, formStep()) : go("#/legal"); };
+    $("#nx").onclick = () => { collect(); const er = validate(type, st.step, st.d); if (er) return toast(er); persist(); if (st.step < NS - 1) { st.step++; formStep(); window.scrollTo(0, 0); } else generate(); };
+  };
+  const collect = () => app().querySelectorAll("[data-k]").forEach(el => st.d[el.dataset.k] = el.value);
+  const generate = () => {
+    const msgs = ["Details check ho rahi hain", "Clauses likhe ja rahe hain", "Stamp duty aur fees ka hisaab", "Draft tayar ho raha hai"];
+    app().innerHTML = topbar() + `<h2>${ic("sparkle")} Draft ban raha hai</h2><div class="glass card"><div class="gen">${msgs.map(m => `<div><i></i>${m}</div>`).join("")}</div></div>`;
+    const rows = [...app().querySelectorAll(".gen div")];
+    rows.forEach((r, i) => setTimeout(() => { if (!r.isConnected) return; r.classList.add("d"); sfx.tick(); if (i === rows.length - 1) setTimeout(() => { if (r.isConnected) { sfx.ok(); result(true); } }, 450); }, 500 + i * 520));
+  };
+  const result = anim => {
+    const dr = buildDraft(type, st.d), f = calcFees(type, st.d, COMM), [a, b] = PL(type);
+    const sp = type === "sale" ? [["p2", "Buyer"], ["half", "50-50"], ["p1", "Seller"]] : [["p2", "Tenant"], ["half", "50-50"], ["p1", "Owner"]];
+    app().innerHTML = topbar() + `<a class="back" id="ed">${ic("back")} Details badlein</a>
+      <div class="row"><h2 class="grow" style="margin:6px 0">Aapka draft tayar hai</h2><span class="chip ok">${ic("check")} Draft</span></div>
+      <div class="paper ${anim ? "rev" : ""}" id="pp">${draftHTML(dr, esc)}</div>
+      <h2>${ic("wallet")} Fees aur kaun dega</h2>
+      <div class="glass card"><div class="mut sm" style="margin-bottom:8px">Stamp duty, registration aur lawyer fee kaun dega?</div>
+        <div class="seg" id="who">${sp.map(([k, l]) => `<button data-w="${k}" class="${st.d.split === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        <div id="fh" style="margin-top:8px">${feeHTML(type, f)}</div></div>
+      <div class="grid2" style="margin-top:12px"><button class="btn cy" id="pdf">${ic("dl")} PDF</button><button class="btn pri" id="snd">${ic("send")} Lawyer ko bhejein</button></div>
+      <p class="mut sm" style="text-align:center">Lawyer draft ko check karke stamp aur registration mein madad karega.</p>`;
+    if (anim) [...$("#pp").children].forEach((el, i) => el.style.animationDelay = Math.min(i * 40, 1500) + "ms");
+    $("#ed").onclick = () => { st.step = 0; formStep(); };
+    $("#who").onclick = e => { const bt = e.target.closest("button"); if (!bt) return; st.d.split = bt.dataset.w; persist(); const sc = $("#pp").scrollTop; result(false); $("#pp").scrollTop = sc; };
+    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(dr, f, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft"); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
+    $("#snd").onclick = () => sendSheet(dr, f);
+  };
+  const sendSheet = (dr, f) => {
+    if (role() === "admin") return toast("Admin view mein draft nahi bheja jata. Customer app par switch karein.");
+    const price = COMM.prices["legal_" + type];
+    sheet(`<div class="row"><h3 class="grow">Lawyer ko bhejein</h3><button class="btn s" data-close>✕</button></div>
+      <p class="mut sm">Aapka draft aur details ek verified lawyer ko jayengi. Aapka naam aur number lawyer ko tabhi dikhta hai jab woh kaam accept kare.</p>
+      <div class="est"><span class="mut">Lawyer fee (${L.name})</span><span class="big">${rs(price)}</span><span class="mut sm" style="grid-column:1/-1">Draft check, stamp aur registration ki madad. Platform ka extra charge nahi.</span></div>
+      <label class="f">Aapka naam</label><input class="in" id="n" value="${esc(U.name)}"><label class="f">Mobile</label><input class="in" id="m" inputmode="numeric" maxlength="10" value="${esc(U.phone)}">
+      <label class="f">Shehar / area</label><input class="in" id="c" value="${esc([st.d.loc, st.d.city].filter(Boolean).join(", "))}">
+      <button class="btn pri full" id="ok" style="margin-top:14px">${ic("send")} Draft bhej dein</button>`, (bx, close) => {
+      bx.querySelector("#ok").onclick = async e => {
+        const name = bx.querySelector("#n").value.trim(), phone = bx.querySelector("#m").value.replace(/\D/g, ""), area = bx.querySelector("#c").value.trim();
+        if (name.length < 2 || !/^[6-9]\d{9}$/.test(phone)) return toast("Naam aur sahi mobile number likhein."); if (area.length < 2) return toast("Shehar likhein.");
+        e.target.disabled = true;
+        const d = st.d, what = type === "sale" ? "price " + rs(d.price) : "rent " + rs(d.rent) + "/month · " + d.months + " months";
+        try {
+          const draft = JSON.parse(JSON.stringify({ v: 1, type, inputs: d, sections: dr.sections, fees: f, createdAt: Date.now() }));
+          await api.createBooking({ kind: "legal", category: "lawyer", docType: type, pack: "legal_" + type, est: price, leadFee: commission(price, COMM), description: `${L.name} draft · ${d.city || ""} · ${what}`, locality: d.loc || d.city || "", scheduledTime: Date.now(), legalStatus: "sent", targetPartner: "" }, { name, phone, address: area }, draft);
+          const o = lsGet(); delete o[type]; lsSet(o); close(); celebrate("Draft lawyer ko bhej diya", "Status Bookings mein dikhta rahega."); go("#/bookings");
+        } catch (er) { e.target.disabled = false; toast(errMsg(er)); }
+      };
+    });
+  };
+  formStep();
+}
+async function viewDraft(id) {
+  app().innerHTML = topbar() + '<div class="spin"></div>';
+  let dr = null; try { dr = await api.getDraft(id); } catch { }
+  if (!dr) { app().innerHTML = topbar() + `<a class="back" onclick="history.back()">${ic("back")} Wapas</a><div class="empty glass">${ic("lock")}<p>Draft nahi mila. Lawyer ko draft lead accept karne ke baad dikhta hai.</p></div>`; return; }
+  const L = LEGAL[dr.type] || { name: "Legal" }, doc = { title: L.name, sections: dr.sections };
+  app().innerHTML = topbar() + `<a class="back" onclick="history.back()">${ic("back")} Wapas</a><div class="row"><h2 class="grow" style="margin:6px 0">${L.name} draft</h2><span class="chip">Draft</span></div>
+    <div class="paper" id="pp">${draftHTML(doc, esc)}</div>
+    ${dr.fees ? `<h2>${ic("wallet")} Fees aur hissa</h2><div class="glass card">${feeHTML(dr.type, dr.fees)}</div>` : ""}
+    <button class="btn pri full" id="pdf" style="margin-top:12px">${ic("dl")} PDF download</button>`;
+  $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(doc, dr.fees, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft"); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
 }
 
 /* ---------- boot ---------- */
@@ -915,6 +1158,8 @@ function viewABookings() {
   const wantDemo = qs.has("demo") || !CFG.live;
   try { api = wantDemo ? LocalAPI() : await FirebaseAPI(); } catch (e) { console.warn(e); api = LocalAPI(); }
  
+  wireSounds(); wireTilt();
+  let moT; new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(() => { app().querySelectorAll("[data-roll]:not([data-done])").forEach(el => { el.dataset.done = "1"; countUp(el, +el.dataset.roll, { prefix: el.dataset.pre ?? "₹", suffix: el.dataset.suf || "" }); }); }, 90); }).observe(app(), { childList: true, subtree: true });
   VIEW = sessionStorage.getItem("gs_view") || "admin";
   let first = true;
   api.init(u => { const wasIn = !!U; U = u; if (!wasIn && U && !first) location.hash = ""; first = false; route(); });

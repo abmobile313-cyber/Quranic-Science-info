@@ -10,7 +10,7 @@
     function gsFee(cat) { return get(/databases/$(database)/documents/gs_config/fees).data[cat]; }
 
     match /gs_config/{id} {
-      allow get: if id == 'fees' || (id == 'admins' && gsIn() && request.auth.token.email != null && request.auth.token.email.lower() in resource.data.emails);
+      allow get: if id == 'fees' || id == 'commission' || (id == 'admins' && gsIn() && request.auth.token.email != null && request.auth.token.email.lower() in resource.data.emails);
       allow write: if gsAdmin();
     }
     match /gs_users/{uid} {
@@ -44,7 +44,10 @@
         || (gsIn() && resource.data.partnerId == request.auth.uid)
         || (gsPartnerOk() && resource.data.status == 'pending' && (resource.data.category == gsMeP().category || resource.data.targetPartner == request.auth.uid));
       allow create: if gsIn() && request.resource.data.customerId == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.partnerId == null
-        && request.resource.data.leadFee == gsFeeOrDefault(request.resource.data.category);
+        && ((request.resource.data.category == 'property' && request.resource.data.leadFee == gsFeeOrDefault('property'))
+          || (request.resource.data.category != 'property' && request.resource.data.est is number && request.resource.data.est >= 100
+            && request.resource.data.leadFee is number && request.resource.data.leadFee >= 10
+            && (request.resource.data.leadFee <= 40 || request.resource.data.leadFee <= request.resource.data.est * 0.051)));
       /* customer cancels while still pending */
       allow update: if gsIn() && resource.data.customerId == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
@@ -60,6 +63,9 @@
         && request.resource.data.status == 'completed'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'invoiceId', 'completedAt'])
         && existsAfter(/databases/$(database)/documents/gs_invoices/$(id));
+      /* assigned lawyer moves a legal draft along (reviewing, e-stamp, signed, done) */
+      allow update: if gsIn() && resource.data.partnerId == request.auth.uid && resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['legalStatus', 'legalNote']);
       allow update, delete: if gsAdmin();
 
       match /private/{doc} {
