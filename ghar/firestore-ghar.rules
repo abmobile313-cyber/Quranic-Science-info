@@ -1,0 +1,96 @@
+    /* ===== Ghar Saathi (gs_*) — paste these lines inside "match /databases/{database}/documents { ... }"
+       of the existing Firestore rules, just before its last closing brace. Nothing else changes.
+       Admins: Firestore doc gs_config/admins with field  emails: ["your@gmail.com"] (create it once in the console). ===== */
+    function gsIn() { return request.auth != null; }
+    function gsAdmin() { return gsIn() && request.auth.token.email != null && request.auth.token.email_verified == true
+      && exists(/databases/$(database)/documents/gs_config/admins)
+      && request.auth.token.email.lower() in get(/databases/$(database)/documents/gs_config/admins).data.emails; }
+    function gsMeP() { return get(/databases/$(database)/documents/gs_partners/$(request.auth.uid)).data; }
+    function gsPartnerOk() { return gsIn() && exists(/databases/$(database)/documents/gs_partners/$(request.auth.uid)) && gsMeP().verified == true && gsMeP().blocked != true; }
+    function gsFee(cat) { return get(/databases/$(database)/documents/gs_config/fees).data[cat]; }
+
+    match /gs_config/{id} {
+      allow get: if id == 'fees' || (id == 'admins' && gsIn() && request.auth.token.email != null && request.auth.token.email.lower() in resource.data.emails);
+      allow write: if gsAdmin();
+    }
+    match /gs_users/{uid} {
+      allow read: if gsIn() && (request.auth.uid == uid || gsAdmin());
+      allow create: if gsIn() && request.auth.uid == uid && request.resource.data.role in ['customer', 'partner'];
+      allow update: if gsIn() && request.auth.uid == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
+      allow update, delete: if gsAdmin();
+    }
+    match /gs_partners/{uid} {
+      allow read: if gsIn() && (request.auth.uid == uid || gsAdmin());
+      allow create: if gsIn() && request.auth.uid == uid && request.resource.data.wallet == 0 && request.resource.data.verified == false && request.resource.data.blocked == false;
+      /* own profile text */
+      allow update: if gsIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'area', 'bio']);
+      /* lead unlock: wallet drops by exactly that lead's fee, once per lead, in the same batch that accepts it */
+      allow update: if gsIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wallet', 'lastLead'])
+        && !exists(/databases/$(database)/documents/gs_txns/$(request.resource.data.lastLead))
+        && existsAfter(/databases/$(database)/documents/gs_txns/$(request.resource.data.lastLead))
+        && getAfter(/databases/$(database)/documents/gs_bookings/$(request.resource.data.lastLead)).data.partnerId == uid
+        && request.resource.data.wallet == resource.data.wallet - get(/databases/$(database)/documents/gs_bookings/$(request.resource.data.lastLead)).data.leadFee
+        && request.resource.data.wallet >= 0;
+      allow write: if gsAdmin();
+    }
+    match /gs_props/{id} {
+      allow read: if true;
+      allow write: if gsAdmin();
+    }
+    match /gs_bookings/{id} {
+      allow read: if gsAdmin()
+        || (gsIn() && resource.data.customerId == request.auth.uid)
+        || (gsIn() && resource.data.partnerId == request.auth.uid)
+        || (gsPartnerOk() && resource.data.status == 'pending' && (resource.data.category == gsMeP().category || resource.data.targetPartner == request.auth.uid));
+      allow create: if gsIn() && request.resource.data.customerId == request.auth.uid && request.resource.data.status == 'pending' && request.resource.data.partnerId == null
+        && request.resource.data.leadFee == gsFeeOrDefault(request.resource.data.category);
+      /* customer cancels while still pending */
+      allow update: if gsIn() && resource.data.customerId == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      /* partner accepts: only with the wallet debit + txn in the same batch */
+      allow update: if gsPartnerOk() && resource.data.status == 'pending'
+        && (resource.data.category == gsMeP().category || resource.data.targetPartner == request.auth.uid)
+        && request.resource.data.status == 'accepted' && request.resource.data.partnerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'partnerId', 'partnerName', 'partnerPhone', 'acceptedAt'])
+        && existsAfter(/databases/$(database)/documents/gs_txns/$(id))
+        && getAfter(/databases/$(database)/documents/gs_partners/$(request.auth.uid)).data.lastLead == id;
+      /* partner completes with an invoice */
+      allow update: if gsIn() && resource.data.partnerId == request.auth.uid && resource.data.status == 'accepted'
+        && request.resource.data.status == 'completed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'invoiceId', 'completedAt'])
+        && existsAfter(/databases/$(database)/documents/gs_invoices/$(id));
+      allow update, delete: if gsAdmin();
+
+      match /private/{doc} {
+        allow read: if gsAdmin()
+          || (gsIn() && get(/databases/$(database)/documents/gs_bookings/$(id)).data.customerId == request.auth.uid)
+          || (gsIn() && get(/databases/$(database)/documents/gs_bookings/$(id)).data.partnerId == request.auth.uid);
+        allow create: if gsIn() && getAfter(/databases/$(database)/documents/gs_bookings/$(id)).data.customerId == request.auth.uid
+          && !exists(/databases/$(database)/documents/gs_bookings/$(id));
+        allow write: if gsAdmin();
+      }
+    }
+    function gsFeeOrDefault(cat) {
+      return exists(/databases/$(database)/documents/gs_config/fees) ? gsFee(cat)
+        : ({'plumber': 30, 'electrician': 30, 'lawyer': 99, 'loan_agent': 99, 'documentation': 49, 'property': 149})[cat];
+    }
+    match /gs_txns/{id} {
+      allow read: if gsAdmin() || (gsIn() && resource.data.partnerId == request.auth.uid);
+      allow create: if gsIn() && request.resource.data.partnerId == request.auth.uid && request.resource.data.type == 'debit'
+        && request.resource.data.bookingId == id
+        && getAfter(/databases/$(database)/documents/gs_bookings/$(id)).data.partnerId == request.auth.uid
+        && request.resource.data.amount == get(/databases/$(database)/documents/gs_bookings/$(id)).data.leadFee;
+      allow write: if gsAdmin();
+    }
+    match /gs_invoices/{id} {
+      allow read: if gsAdmin() || (gsIn() && (resource.data.partnerId == request.auth.uid || resource.data.customerId == request.auth.uid));
+      allow create: if gsIn() && request.resource.data.partnerId == request.auth.uid && request.resource.data.bookingId == id
+        && get(/databases/$(database)/documents/gs_bookings/$(id)).data.partnerId == request.auth.uid
+        && get(/databases/$(database)/documents/gs_bookings/$(id)).data.status == 'accepted'
+        && request.resource.data.customerId == get(/databases/$(database)/documents/gs_bookings/$(id)).data.customerId
+        && request.resource.data.amount is number && request.resource.data.amount > 0
+        && request.resource.data.warrantyDays == 15;
+      allow write: if gsAdmin();
+    }
+    /* ===== end Ghar Saathi ===== */
