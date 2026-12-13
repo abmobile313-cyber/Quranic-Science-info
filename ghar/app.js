@@ -5,7 +5,8 @@
 
 import { sfx, sound, wireSounds, countUp, rollAll, burst, celebrate, wireTilt } from "./fx.js";
 import { commission, commissionNote, mergeComm, PACKS, CUSTOM_PACK, DEF_COMM } from "./money.js";
-import { LEGAL, defaultsFor, validate, calcFees, buildDraft, draftHTML, draftPDF, inWords } from "./legal.js";
+import { LEGAL, defaultsFor, validate, fieldsFor, calcFees, isComm, COMMERCIAL, buildDraft, draftHTML, draftPDF, DLANGS } from "./legal.js";
+import { LANGS, getLang, setLang, loc, tr, startI18n } from "./i18n.js";
 
 const CFG = {
   live: false, // turns true once the gs_* rules are published in Firebase (see firestore-ghar.rules)
@@ -89,9 +90,13 @@ const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${P[n] || ""
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rs = n => "₹" + Number(n || 0).toLocaleString("en-IN");
-const priceTxt = p => p.type === "rent" ? rs(p.price) + "/mahina" : (p.price >= 1e7 ? "₹" + (p.price / 1e7).toFixed(2).replace(/\.?0+$/, "") + " Cr" : p.price >= 1e5 ? "₹" + (p.price / 1e5).toFixed(1).replace(/\.0$/, "") + " Lakh" : rs(p.price));
-const when = t => { if (!t) return ""; const d = new Date(t); return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }); };
-const day = t => new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const UNIT = { en: ["/month", "Cr", "Lakh"], hi: ["/माह", "करोड़", "लाख"], mr: ["/महिना", "कोटी", "लाख"] };
+const priceTxt = p => { const u = UNIT[getLang()]; return p.type === "rent" ? rs(p.price) + u[0] : (p.price >= 1e7 ? "₹" + (p.price / 1e7).toFixed(2).replace(/\.?0+$/, "") + " " + u[1] : p.price >= 1e5 ? "₹" + (p.price / 1e5).toFixed(1).replace(/\.0$/, "") + " " + u[2] : rs(p.price)); };
+const when = t => { if (!t) return ""; const d = new Date(t); return d.toLocaleDateString(loc(), { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString(loc(), { hour: "numeric", minute: "2-digit" }); };
+const day = t => new Date(t).toLocaleDateString(loc(), { day: "numeric", month: "short", year: "numeric" });
+const PT = { "1rk": "1 RK", "1bhk": "1 BHK", "2bhk": "2 BHK", "3bhk": "3 BHK", shop: "Shop", office: "Office", showroom: "Showroom", godown: "Godown" };
+const ptLabel = k => PT[k] || String(k || "").toUpperCase();
+const COMM_K = ["shop", "office", "showroom", "godown"];
 const uid8 = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const firstName = n => String(n || "").trim().split(/\s+/)[0] || "Customer";
 const invNo = (bid, t) => { const d = new Date(t || Date.now()); return "GS-" + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") + "-" + bid.replace(/[^a-z0-9]/gi, "").slice(0, 5).toUpperCase(); };
@@ -123,6 +128,7 @@ const PLANS = {
   "shop": { w: 24, h: 14, rooms: [{ n: "Shop Floor", x: 0, y: 0, w: 18, h: 14, c: "#f0a35e" }, { n: "Store", x: 18, y: 0, w: 6, h: 9, c: "#35b79a" }, { n: "WC", x: 18, y: 9, w: 6, h: 5, c: "#4aa3df" }] }
 };
 const DOCS = {
+  shop: ["Owner ka Aadhaar aur PAN", "Tenant ka Aadhaar aur PAN", "Business ka GST number (agar ho)", "Shop Act / trade license (business ke hisab se)", "Property tax receipt aur light bill", "Registered Leave & License agreement", "Security deposit ki receipt", "Society ya building ka NOC"],
   rent: ["Aadhaar card (ID proof)", "PAN card", "2 passport size photo", "Police verification form (Leave & License ke saath)", "Registered Leave & License agreement (Maharashtra)", "Security deposit ki receipt", "Pichle makan-malik ka NOC (agar ho)"],
   buy: ["Sale deed / Agreement for sale copy", "7/12 extract ya Property card", "Approved building plan", "OC (Occupancy Certificate)", "RERA registration number", "Society NOC / Share certificate", "30 saal ka search report (title clear)", "Property tax aur bijli bill ki latest receipt", "Home loan ke liye: salary slip, 6 mahine bank statement, ITR"]
 };
@@ -137,6 +143,8 @@ function seed() {
     { id: "p4", title: "2BHK family flat, school ke paas", type: "rent", price: 14500, bhk: "2bhk", sqft: 880, locality: "Indira Nagar", city: "Nashik", floor: "3rd of 5", furnish: "Furnished", deposit: 43500, maint: 800, amen: "Parking,24x7 water,Security", plan: "2bhk", video: "", model3d: "", builderId: "", docs: DOCS.rent, live: true, createdAt: now - 20 * H },
     { id: "p5", title: "1RK student/bachelor", type: "rent", price: 5500, bhk: "1rk", sqft: 300, locality: "Bhagur", city: "Nashik", floor: "1st of 2", furnish: "Unfurnished", plan: "1rk", video: "", model3d: "", builderId: "", docs: DOCS.rent, live: true, createdAt: now - 12 * H },
     { id: "p6", title: "Main road shop, 330 sq ft", type: "buy", price: 2600000, bhk: "shop", sqft: 330, locality: "Deolali Gaon", city: "Nashik", floor: "Ground", furnish: "Shutter + WC", plan: "shop", video: "", model3d: "", builderId: "", docs: DOCS.buy, live: true, createdAt: now - 6 * H },
+    { id: "p8", title: "Shop for rent, main market road", type: "rent", price: 22000, bhk: "shop", sqft: 280, locality: "Deolali Gaon", city: "Nashik", floor: "Ground", furnish: "Shutter + WC", deposit: 132000, maint: 600, amen: "Main road,Shutter,WC,Power meter", plan: "shop", video: "", model3d: "", builderId: "", docs: DOCS.shop, live: true, createdAt: now - 5 * H },
+    { id: "p9", title: "Office space for rent, 1st floor", type: "rent", price: 31000, bhk: "office", sqft: 650, locality: "College Road", city: "Nashik", floor: "1st of 4", furnish: "Semi-furnished", deposit: 186000, maint: 1500, amen: "Lift,Parking,Power backup,Reception area,CCTV", plan: "shop", video: "", model3d: "", builderId: "", docs: DOCS.shop, live: true, createdAt: now - 4 * H },
     { id: "p7", title: "2BHK new project, RERA approved", type: "buy", price: 5100000, bhk: "2bhk", sqft: 960, locality: "Pathardi Phata", city: "Nashik", floor: "4th of 11", furnish: "Unfurnished", plan: "2bhk", video: "", model3d: "", builderId: "demo_b1", docs: DOCS.buy, live: true, createdAt: now - 3 * H }
   ];
   const users = {
@@ -164,14 +172,14 @@ function seed() {
   mk("b2", "demo_c3", "plumber", "Bathroom ka nal badalna hai, 2 pieces.", "Nashik Road", 20, 598, "pl_tap");
   mk("b3", "demo_c2", "electrician", "Hall ka fan awaaz kar raha hai aur MCB baar baar gir raha hai.", "Indira Nagar", 8, 1298, "el_fan");
   mk("b4", "demo_c3", "electrician", "Poore ghar ki wiring ka safety check.", "Gangapur Road", 30, 1499, "el_house");
-  return { v: 2, users, partners, props, bookings, contacts, drafts: {}, comm: mergeComm(null), txns: [], invoices: {}, fees: { ...DEFAULT_FEES } };
+  return { v: 3, users, partners, props, bookings, contacts, drafts: {}, comm: mergeComm(null), txns: [], invoices: {}, fees: { ...DEFAULT_FEES } };
 }
 
 /* ---------- Local (demo) API ---------- */
 function LocalAPI() {
-  const KEY = "gs_demo_v2";
+  const KEY = "gs_demo_v3";
   let db; try { db = JSON.parse(localStorage.getItem(KEY)); } catch { }
-  if (!db || db.v !== 2) db = seed();
+  if (!db || db.v !== 3) db = seed();
   const subs = new Set();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { } subs.forEach(f => f()); };
   addEventListener("storage", e => { if (e.key === KEY) { try { db = JSON.parse(e.newValue) || db; } catch { } subs.forEach(f => f()); } });
@@ -377,7 +385,7 @@ function skyline() {
 const hero = inner => `<section class="hero"><div class="sky"></div><i class="sun"></i><i class="o o1"></i><i class="o o2"></i>${skyline()}<div class="plate">${inner}</div></section>`;
 
 function topbar(extra = "") {
-  return `<div class="top"><div class="logo"><img src="icon-192.png" alt=""><div>${CFG.brand}<small>${CFG.by}</small></div></div><div class="sp"></div>${api && api.mode === "demo" && !U ? `<span class="chip cyan demo">Demo</span>` : ""}${extra}<button class="chip ibtn" id="thBtn" aria-label="Day ya night theme">${ic("contrast")}</button><button class="chip ibtn" id="sdBtn" aria-label="Sound on ya off">${ic(sound.on ? "sound" : "soundoff")}</button>${U ? `<button class="chip" id="meBtn" aria-label="Account">${ic("user")}<span class="mn"> ${esc(firstName(U.name) || "Account")}</span></button>` : ""}</div>`;
+  return `<div class="top"><div class="logo"><img src="icon-192.png" alt=""><div>${CFG.brand}<small>${CFG.by}</small></div></div><div class="sp"></div>${api && api.mode === "demo" && !U ? `<span class="chip cyan demo">Demo</span>` : ""}${extra}<button class="chip ibtn lg" id="lgBtn" data-notr aria-label="Language / भाषा">${(LANGS.find(x => x[0] === getLang()) || LANGS[0])[2]}</button><button class="chip ibtn" id="thBtn" aria-label="Day ya night theme">${ic("contrast")}</button><button class="chip ibtn" id="sdBtn" aria-label="Sound on ya off">${ic(sound.on ? "sound" : "soundoff")}</button>${U ? `<button class="chip" id="meBtn" aria-label="Account">${ic("user")}<span class="mn"> ${esc(firstName(U.name) || "Account")}</span></button>` : ""}</div>`;
 }
 function setNav(items, cur) {
   const n = $("#nav"); if (!items) { n.hidden = true; return; }
@@ -416,10 +424,18 @@ async function route() {
 addEventListener("hashchange", route);
 document.addEventListener("click", e => {
   if (e.target.closest("#meBtn")) accountSheet();
+  if (e.target.closest("#lgBtn")) langSheet();
   const th = e.target.closest("#thBtn"); if (th) { applyTheme(isDark() ? "light" : "dark"); sfx.pop(); }
   const sd = e.target.closest("#sdBtn"); if (sd) { sound.set(!sound.on); sd.innerHTML = ic(sound.on ? "sound" : "soundoff"); }
   const rb = e.target.closest(".btn"); if (rb && !rb.disabled) { const r = rb.getBoundingClientRect(), z = Math.max(r.width, r.height), sp = document.createElement("span"); sp.className = "rip"; sp.style.cssText = `width:${z}px;height:${z}px;left:${e.clientX - r.left - z / 2}px;top:${e.clientY - r.top - z / 2}px`; rb.appendChild(sp); setTimeout(() => sp.remove(), 650); }
 });
+
+function langSheet() {
+  sheet(`<div class="row"><h3 class="grow" data-notr>Language · भाषा</h3><button class="btn s" data-close>✕</button></div>
+    <div class="lang" data-notr>${LANGS.map(([k, n, s]) => `<button class="lbtn ${k === getLang() ? "on" : ""}" data-l="${k}"><i>${s}</i><b>${n}</b>${k === getLang() ? ic("check") : ""}</button>`).join("")}</div>`, (bx, close) => {
+    bx.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); sfx.ok(); close(); route(); });
+  });
+}
 
 /* ---------- login + onboarding ---------- */
 function viewLogin() {
@@ -564,7 +580,7 @@ function propCard(p) {
     <span class="chip gold tag">${p.type === "rent" ? "Rent" : "Buy"}</span>${p.model3d || planOf(p) ? `<span class="chip cyan tag2">${ic("cube")} 3D</span>` : ""}<button class="chip ibtn hrt ${f ? "on" : ""}" data-fav="${esc(p.id)}" aria-label="Save">${ic("heart")}</button></div>
     <div class="bd"><div class="row"><div class="price grow">${priceTxt(p)}</div>${p.video ? `<span class="chip cyan">${ic("video")} Video</span>` : ""}</div>
     <h3 style="margin-top:2px">${esc(p.title)}</h3>
-    <div class="feat"><span>${ic("pin")}${esc(p.locality)}</span><span>${ic("bed")}${esc(String(p.bhk || "").toUpperCase())}</span><span>${ic("area")}${esc(p.sqft)} sq ft</span></div></div></div>`;
+    <div class="feat"><span>${ic("pin")}${esc(p.locality)}</span><span>${ic("bed")}${esc(ptLabel(p.bhk))}</span><span>${ic("area")}${esc(p.sqft)} sq ft</span></div></div></div>`;
 }
 function paintPlans(root, list) {
   root.querySelectorAll("canvas[data-plan]").forEach(cv => { const p = list.find(x => x.id === cv.dataset.plan); drawPlan(cv, p && planOf(p)); });
@@ -597,7 +613,7 @@ async function viewProps() {
   app().innerHTML = topbar() + `<h2>Ghar dhoondein</h2>
     <div class="seg" id="ty"><button data-t="all">Sab</button><button data-t="rent">Rent</button><button data-t="buy">Buy</button><button data-t="fav">${ic("heart")} Saved</button></div>
     <div class="row" style="margin-top:10px"><div class="grow" style="position:relative"><input class="in" id="q" placeholder="Area likhein: Deolali, Nashik Road…" value="${esc(st.q)}" style="padding-left:40px"><span style="position:absolute;left:13px;top:15px;color:var(--mut)">${ic("search")}</span></div></div>
-    <div class="grid2" style="margin-top:8px"><select class="in" id="bk"><option value="all">Sab BHK</option><option value="1rk">1RK</option><option value="1bhk">1BHK</option><option value="2bhk">2BHK</option><option value="3bhk">3BHK</option><option value="shop">Shop</option></select>
+    <div class="grid2" style="margin-top:8px"><select class="in" id="bk"><option value="all">Sab type</option>${Object.keys(PT).map(k => `<option value="${k}">${PT[k]}</option>`).join("")}</select>
     <select class="in" id="so"><option value="new">Naye pehle</option><option value="lo">Sasta pehle</option><option value="hi">Mehenga pehle</option></select></div>
     <div id="pl"><div class="spin"></div></div>`;
   const all = await api.listProps(); if (!$("#pl")) return;
@@ -623,12 +639,12 @@ async function viewProp(id) {
   const plan = planOf(p), m3 = model3dEmbed(p.model3d), vid = ytEmbed(p.video), docs = p.docs || DOCS[p.type] || [];
   const done = JSON.parse(localStorage.getItem("gs_docs_" + id) || "[]");
   const amen = String(p.amen || "").split(",").map(x => x.trim()).filter(Boolean), rent = p.type === "rent", dep = p.deposit || p.price * 3;
-  const agr = rent ? calcFees("ll", defaultsFor("ll", { rent: p.price, dep, months: 11, city: p.city }), COMM) : calcFees("sale", defaultsFor("sale", { price: p.price, token: Math.round(p.price * .05) }), COMM);
+  const comm = COMM_K.includes(p.bhk), agr = rent ? calcFees("ll", defaultsFor("ll", { rent: p.price, dep, months: 11, city: p.city, ptype: comm ? ({ shop: "Shop", office: "Office", showroom: "Showroom", godown: "Godown" })[p.bhk] : "2BHK" }), COMM) : calcFees("sale", defaultsFor("sale", { price: p.price, token: Math.round(p.price * .05) }), COMM);
   const tenantShare = agr.p2, govt = agr.govt;
   app().innerHTML = topbar() + `<a class="back" onclick="history.back()">${ic("back")} Wapas</a>
     <div class="row wrap"><span class="chip gold">${rent ? "Rent" : "Buy"}</span><span class="chip">${ic("pin")} ${esc(p.locality)}, ${esc(p.city)}</span><span class="grow"></span><button class="chip ibtn hrt ${favs().includes(id) ? "on" : ""}" id="fv" aria-label="Save">${ic("heart")}</button><button class="chip ibtn" id="shr" aria-label="Share">${ic("share")}</button></div>
     <h1>${esc(p.title)}</h1><div class="price" style="font-size:26px">${priceTxt(p)}</div>
-    <div class="feat" style="font-size:14px"><span>${ic("bed")}${esc(String(p.bhk || "").toUpperCase())}</span><span>${ic("area")}${esc(p.sqft)} sq ft</span><span>${esc(p.floor || "")}</span><span>${esc(p.furnish || "")}</span></div>
+    <div class="feat" style="font-size:14px"><span>${ic("bed")}${esc(ptLabel(p.bhk))}</span><span>${ic("area")}${esc(p.sqft)} sq ft</span><span>${esc(p.floor || "")}</span><span>${esc(p.furnish || "")}</span></div>
     ${amen.length ? `<div class="row wrap" style="margin-top:12px;gap:6px">${amen.map(a => `<span class="chip">${esc(a)}</span>`).join("")}</div>` : ""}
     ${p.desc ? `<p class="mut">${esc(p.desc)}</p>` : ""}
     <h2>${ic("cube")} 3D Floor Plan</h2>
@@ -637,7 +653,7 @@ async function viewProp(id) {
     ${vid ? `<div class="frame"><iframe src="${esc(vid)}" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : `<div class="glass card mut sm">Video walkthrough abhi upload nahi hua. Site visit book karein, partner khud dikhayega.</div>`}
     <h2>${ic("wallet")} ${rent ? "Shuru mein kitna lagega" : "Kharidne ka kharcha"}</h2>
     <div class="glass card fee">
-      ${rent ? fr("Pehle mahine ka rent", rs(p.price)) + fr("Security deposit (wapas milta hai)", rs(dep), p.deposit ? "" : "Andaza: 3 mahine ka rent. Owner se pakka karein.") + (p.maint ? fr("Society maintenance", rs(p.maint) + "/mahina") : "") + fr("Agreement ke charges (aapka hissa)", rs(tenantShare), `Leave & License, 11 mahine, Maharashtra. Stamp duty, registration aur lawyer fee mila kar ${rs(govt + agr.lawyer)}, aadha-aadha.`)
+      ${rent ? fr("Pehle mahine ka rent", rs(p.price)) + fr("Security deposit (wapas milta hai)", rs(dep), p.deposit ? "" : "Andaza: 3 mahine ka rent. Owner se pakka karein.") + (p.maint ? fr("Society maintenance", rs(p.maint) + "/mahina") : "") + fr("Agreement ke charges (aapka hissa)", rs(tenantShare), `${comm ? "Dukaan / office ka Leave & License, 11 mahine, Maharashtra. GST alag se lag sakta hai. " : "Leave & License, 11 mahine, Maharashtra. "}Stamp duty, registration aur lawyer fee mila kar ${rs(govt + agr.lawyer)}, aadha-aadha.`)
         + `<div class="fr" style="padding-top:14px"><span><b>Andazan total</b></span><b class="price" style="font-size:22px" data-roll="${p.price + dep + tenantShare}">${rs(p.price + dep + tenantShare)}</b></div>`
         : fr("Property ki keemat", priceTxt(p)) + agr.items.filter(i => i.amt != null).map(i => fr(esc(i.n), rs(i.amt), i.lawyerFee ? "" : esc(i.note || ""))).join("") + `<div class="fr" style="padding-top:14px"><span><b>Keemat ke upar kharcha</b></span><b class="price" style="font-size:22px" data-roll="${agr.total}">${rs(agr.total)}</b></div>`}
       <div class="note">${ic("info")}<span>Andaazan raqam hai. Final charges lawyer ya sarkari calculator se confirm hote hain.</span></div>
@@ -651,7 +667,7 @@ async function viewProp(id) {
     <div class="glass card" id="dc">${docs.map((d, i) => `<label class="check"><input type="checkbox" data-i="${i}" ${done.includes(i) ? "checked" : ""}><span>${esc(d)}</span></label>`).join("")}
       <div class="mut sm" style="margin-top:8px">Tick karke apni taiyari track karein. Documentation ki madad chahiye? <a href="#/book/documentation">Expert bulayein</a></div></div>
     <div class="grid2" style="margin-top:14px"><button class="btn pri" id="sv">${ic("cal")} Site Visit Book</button><button class="btn cy" id="cb">${ic("phone")} Callback</button></div>
-    <a class="btn full" style="margin-top:10px" href="#/lnew/${rent ? "ll" : "sale"}?p=${esc(p.id)}">${ic("stamp")} ${rent ? "Rent agreement" : "Sale agreement"} ka draft banwayein</a>
+    <a class="btn full" style="margin-top:10px" href="#/lnew/${rent ? "ll" : "sale"}?p=${esc(p.id)}">${ic("stamp")} ${rent ? (comm ? "Shop / office rent agreement" : "Rent agreement") : "Sale agreement"} ka draft banwayein</a>
     ${rent ? "" : `<a class="btn full" style="margin-top:10px" href="#/book/loan_agent">${ic("bank")} Home loan ki baat karein</a>`}`;
   $("#dc").onchange = () => { const a = [...$("#dc").querySelectorAll("input:checked")].map(x => +x.dataset.i); localStorage.setItem("gs_docs_" + id, JSON.stringify(a)); };
   $("#fv").onclick = e => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); setFav(id, on); on ? sfx.ok() : sfx.tap(); };
@@ -999,7 +1015,7 @@ async function viewAProp(id) {
     <div class="grid2"><div>${F("floor", "Floor", "text", "3rd of 5")}</div><div>${F("furnish", "Furnishing", "text", "Semi-furnished")}</div></div>
     <div class="grid2"><div>${F("deposit", "Deposit (₹, rent par)", "number")}</div><div>${F("maint", "Maintenance (₹/mahina)", "number")}</div></div>
     ${F("amen", "Amenities (comma se alag)", "text", "Lift, Parking, Security")}
-    <label class="f">Type</label><select class="in" id="f_bhk">${["1rk", "1bhk", "2bhk", "3bhk", "shop"].map(k => `<option value="${k}" ${p.bhk === k ? "selected" : ""}>${k.toUpperCase()}</option>`).join("")}</select>
+    <label class="f">Type</label><select class="in" id="f_bhk">${Object.keys(PT).map(k => `<option value="${k}" ${p.bhk === k ? "selected" : ""}>${PT[k]}</option>`).join("")}</select>
     <label class="f">Description</label><textarea class="in" id="f_desc">${esc(p.desc || "")}</textarea>
     ${F("photo", "Photo link (optional)", "url", "https://…jpg")}
     ${F("video", "Video walkthrough (YouTube unlisted / Cloudinary link)", "url", "https://youtu.be/…")}
@@ -1066,11 +1082,12 @@ async function viewLegalNew(type, pid) {
   let pre = {};
   if (pid) {
     const pr = await api.getProp(pid).catch(() => null);
-    if (pr) pre = type === "sale" ? { addr: pr.title, loc: pr.locality, city: pr.city, sqft: pr.sqft, price: pr.price, token: Math.round(pr.price * .05), floor: pr.floor }
-      : { addr: pr.title, loc: pr.locality, city: pr.city, sqft: pr.sqft, rent: pr.price, dep: pr.deposit || pr.price * 3, ptype: ({ "1rk": "1RK", "1bhk": "1BHK", "2bhk": "2BHK", "3bhk": "3BHK", shop: "Shop" })[pr.bhk] || "2BHK", furn: /^semi/i.test(pr.furnish || "") ? "Semi-furnished" : /^furnished/i.test(pr.furnish || "") ? "Furnished" : "Unfurnished" };
+    const PM = { "1rk": "1RK", "1bhk": "1BHK", "2bhk": "2BHK", "3bhk": "3BHK", shop: "Shop", office: "Office", showroom: "Showroom", godown: "Godown" }, cm = COMM_K.includes(pr && pr.bhk);
+    if (pr) pre = type === "sale" ? { addr: pr.title, loc: pr.locality, city: pr.city, sqft: pr.sqft, price: pr.price, token: Math.round(pr.price * .05), floor: pr.floor, ptype: cm ? PM[pr.bhk] : "Flat" }
+      : { addr: pr.title, loc: pr.locality, city: pr.city, sqft: pr.sqft, rent: pr.price, dep: pr.deposit || pr.price * (cm ? 6 : 3), ptype: PM[pr.bhk] || "2BHK", furn: /^semi/i.test(pr.furnish || "") ? "Semi-furnished" : /^furnished/i.test(pr.furnish || "") ? "Furnished" : "Unfurnished" };
   }
   const old = pid ? null : lsGet()[type];
-  const st = { step: 0, d: defaultsFor(type, { ...(old ? old.d : {}), ...pre }) };
+  const st = { step: 0, d: defaultsFor(type, { ...(old ? old.d : {}), ...pre }), dl: getLang() };
   const persist = () => { const o = lsGet(); o[type] = { d: st.d, t: Date.now() }; lsSet(o); };
   const NS = L.steps.length;
   const fld = f => {
@@ -1081,15 +1098,22 @@ async function viewLegalNew(type, pid) {
     return `<div><label class="f">${esc(f.l)}${f.req ? " *" : ""}</label>${inner}</div>`;
   };
   const formStep = () => {
-    const fs = L.steps[st.step].f; let out = "", i = 0;
+    const fs = fieldsFor(type, st.step, st.d); let out = "", i = 0;
     while (i < fs.length) { if (fs[i].half && fs[i + 1] && fs[i + 1].half) { out += `<div class="grid2">${fld(fs[i])}${fld(fs[i + 1])}</div>`; i += 2; } else { out += fld(fs[i]); i++; } }
     app().innerHTML = topbar() + `<a class="back" id="bk">${ic("back")} ${st.step ? "Pichla step" : "Legal documents"}</a><h2>${ic(L.ic)} ${L.name}</h2>
       <div class="steps">${[...Array(NS + 1)].map((_, n) => `<i class="${n <= st.step ? "on" : ""}"></i>`).join("")}</div>
       <div class="glass card" style="margin-top:6px"><h3>${esc(L.steps[st.step].t)}</h3>${out}
       <div class="note">${ic("lock")}<span>Aadhaar ya PAN number yahan nahi maange jaate. Sign ke waqt lawyer ke saath bharein.</span></div>
       <button class="btn pri full" id="nx" style="margin-top:14px">${st.step === NS - 1 ? "Draft banayein" : "Aage"}</button></div>`;
+    const pt = app().querySelector('[data-k="ptype"]');
+    if (pt && type !== "sale") pt.onchange = () => {
+      const was = isComm(st.d); collect(); const now = isComm(st.d); if (was === now) return;
+      const r = +st.d.rent || 0, dp = +st.d.dep || 0;
+      if (r && (!dp || dp === r * (was ? 6 : 3))) st.d.dep = r * (now ? 6 : 3);
+      formStep();
+    };
     $("#bk").onclick = () => { collect(); st.step ? (st.step--, formStep()) : go("#/legal"); };
-    $("#nx").onclick = () => { collect(); const er = validate(type, st.step, st.d); if (er) return toast(er); persist(); if (st.step < NS - 1) { st.step++; formStep(); window.scrollTo(0, 0); } else generate(); };
+    $("#nx").onclick = () => { collect(); if (type !== "sale" && st.step === 1) { const r = +st.d.rent || 0; if (isComm(st.d) && !st.d.biz) st.d.biz = ""; } const er = validate(type, st.step, st.d); if (er) return toast(er); persist(); if (st.step < NS - 1) { st.step++; formStep(); window.scrollTo(0, 0); } else generate(); };
   };
   const collect = () => app().querySelectorAll("[data-k]").forEach(el => st.d[el.dataset.k] = el.value);
   const generate = () => {
@@ -1099,11 +1123,12 @@ async function viewLegalNew(type, pid) {
     rows.forEach((r, i) => setTimeout(() => { if (!r.isConnected) return; r.classList.add("d"); sfx.tick(); if (i === rows.length - 1) setTimeout(() => { if (r.isConnected) { sfx.ok(); result(true); } }, 450); }, 500 + i * 520));
   };
   const result = anim => {
-    const dr = buildDraft(type, st.d), f = calcFees(type, st.d, COMM), [a, b] = PL(type);
+    const dr = buildDraft(type, st.d, st.dl), f = calcFees(type, st.d, COMM), [a, b] = PL(type);
     const sp = type === "sale" ? [["p2", "Buyer"], ["half", "50-50"], ["p1", "Seller"]] : [["p2", "Tenant"], ["half", "50-50"], ["p1", "Owner"]];
     app().innerHTML = topbar() + `<a class="back" id="ed">${ic("back")} Details badlein</a>
       <div class="row"><h2 class="grow" style="margin:6px 0">Aapka draft tayar hai</h2><span class="chip ok">${ic("check")} Draft</span></div>
-      <div class="paper ${anim ? "rev" : ""}" id="pp">${draftHTML(dr, esc)}</div>
+      <div class="seg dl" id="dl" data-notr>${DLANGS.map(([k, n]) => `<button data-d="${k}" class="${st.dl === k ? "on" : ""}">${n}</button>`).join("")}</div>
+      <div class="paper ${anim ? "rev" : ""}" id="pp" lang="${st.dl}">${draftHTML(dr, esc)}</div>
       <h2>${ic("wallet")} Fees aur kaun dega</h2>
       <div class="glass card"><div class="mut sm" style="margin-bottom:8px">Stamp duty, registration aur lawyer fee kaun dega?</div>
         <div class="seg" id="who">${sp.map(([k, l]) => `<button data-w="${k}" class="${st.d.split === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -1112,8 +1137,9 @@ async function viewLegalNew(type, pid) {
       <p class="mut sm" style="text-align:center">Lawyer draft ko check karke stamp aur registration mein madad karega.</p>`;
     if (anim) [...$("#pp").children].forEach((el, i) => el.style.animationDelay = Math.min(i * 40, 1500) + "ms");
     $("#ed").onclick = () => { st.step = 0; formStep(); };
+    $("#dl").onclick = e => { const bt = e.target.closest("button"); if (!bt || bt.dataset.d === st.dl) return; st.dl = bt.dataset.d; sfx.tap(); result(false); };
     $("#who").onclick = e => { const bt = e.target.closest("button"); if (!bt) return; st.d.split = bt.dataset.w; persist(); const sc = $("#pp").scrollTop; result(false); $("#pp").scrollTop = sc; };
-    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(dr, f, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft"); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
+    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(dr, f, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft-" + st.dl); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
     $("#snd").onclick = () => sendSheet(dr, f);
   };
   const sendSheet = (dr, f) => {
@@ -1131,8 +1157,8 @@ async function viewLegalNew(type, pid) {
         e.target.disabled = true;
         const d = st.d, what = type === "sale" ? "price " + rs(d.price) : "rent " + rs(d.rent) + "/month · " + d.months + " months";
         try {
-          const draft = JSON.parse(JSON.stringify({ v: 1, type, inputs: d, sections: dr.sections, fees: f, createdAt: Date.now() }));
-          await api.createBooking({ kind: "legal", category: "lawyer", docType: type, pack: "legal_" + type, est: price, leadFee: commission(price, COMM), description: `${L.name} draft · ${d.city || ""} · ${what}`, locality: d.loc || d.city || "", scheduledTime: Date.now(), legalStatus: "sent", targetPartner: "" }, { name, phone, address: area }, draft);
+          const draft = JSON.parse(JSON.stringify({ v: 2, type, lang: st.dl, inputs: d, sections: dr.sections, fees: f, createdAt: Date.now() }));
+          await api.createBooking({ kind: "legal", category: "lawyer", docType: type, pack: "legal_" + type, est: price, leadFee: commission(price, COMM), description: `${L.name} draft · ${isComm(d) ? d.ptype + " · " : ""}${d.city || ""} · ${what}`, locality: d.loc || d.city || "", scheduledTime: Date.now(), legalStatus: "sent", targetPartner: "" }, { name, phone, address: area }, draft);
           const o = lsGet(); delete o[type]; lsSet(o); close(); celebrate("Draft lawyer ko bhej diya", "Status Bookings mein dikhta rahega."); go("#/bookings");
         } catch (er) { e.target.disabled = false; toast(errMsg(er)); }
       };
@@ -1144,12 +1170,20 @@ async function viewDraft(id) {
   app().innerHTML = topbar() + '<div class="spin"></div>';
   let dr = null; try { dr = await api.getDraft(id); } catch { }
   if (!dr) { app().innerHTML = topbar() + `<a class="back" onclick="history.back()">${ic("back")} Wapas</a><div class="empty glass">${ic("lock")}<p>Draft nahi mila. Lawyer ko draft lead accept karne ke baad dikhta hai.</p></div>`; return; }
-  const L = LEGAL[dr.type] || { name: "Legal" }, doc = { title: L.name, sections: dr.sections };
-  app().innerHTML = topbar() + `<a class="back" onclick="history.back()">${ic("back")} Wapas</a><div class="row"><h2 class="grow" style="margin:6px 0">${L.name} draft</h2><span class="chip">Draft</span></div>
-    <div class="paper" id="pp">${draftHTML(doc, esc)}</div>
-    ${dr.fees ? `<h2>${ic("wallet")} Fees aur hissa</h2><div class="glass card">${feeHTML(dr.type, dr.fees)}</div>` : ""}
-    <button class="btn pri full" id="pdf" style="margin-top:12px">${ic("dl")} PDF download</button>`;
-  $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(doc, dr.fees, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft"); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
+  const L = LEGAL[dr.type] || { name: "Legal" };
+  let dl = dr.lang || getLang();
+  const mk = () => dr.inputs ? buildDraft(dr.type, dr.inputs, dl) : { title: L.name, lang: "en", sections: dr.sections };
+  const draw = () => {
+    const doc = mk();
+    app().innerHTML = topbar() + `<a class="back" onclick="history.back()">${ic("back")} Wapas</a><div class="row"><h2 class="grow" style="margin:6px 0">${L.name} draft</h2><span class="chip">Draft</span></div>
+      ${dr.inputs ? `<div class="seg dl" id="dl" data-notr>${DLANGS.map(([k, n]) => `<button data-d="${k}" class="${dl === k ? "on" : ""}">${n}</button>`).join("")}</div>` : ""}
+      <div class="paper" id="pp" lang="${doc.lang || "en"}">${draftHTML(doc, esc)}</div>
+      ${dr.fees ? `<h2>${ic("wallet")} Fees aur hissa</h2><div class="glass card">${feeHTML(dr.type, dr.fees)}</div>` : ""}
+      <button class="btn pri full" id="pdf" style="margin-top:12px">${ic("dl")} PDF download</button>`;
+    const d1 = $("#dl"); if (d1) d1.onclick = e => { const bt = e.target.closest("button"); if (!bt || bt.dataset.d === dl) return; dl = bt.dataset.d; sfx.tap(); draw(); };
+    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(doc, dr.fees, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft-" + (doc.lang || "en")); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
+  };
+  draw();
 }
 
 /* ---------- boot ---------- */
@@ -1158,7 +1192,7 @@ async function viewDraft(id) {
   const wantDemo = qs.has("demo") || !CFG.live;
   try { api = wantDemo ? LocalAPI() : await FirebaseAPI(); } catch (e) { console.warn(e); api = LocalAPI(); }
  
-  wireSounds(); wireTilt();
+  wireSounds(); wireTilt(); startI18n();
   let moT; new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(() => { app().querySelectorAll("[data-roll]:not([data-done])").forEach(el => { el.dataset.done = "1"; countUp(el, +el.dataset.roll, { prefix: el.dataset.pre ?? "₹", suffix: el.dataset.suf || "" }); }); }, 90); }).observe(app(), { childList: true, subtree: true });
   VIEW = sessionStorage.getItem("gs_view") || "admin";
   let first = true;
