@@ -110,10 +110,22 @@ function sheet(html, onMount) {
   document.body.appendChild(w); sfx.whoosh(); onMount && onMount(w.querySelector(".bx"), () => w.remove());
   return w;
 }
+const deliverFile = async file => {
+  const A = window.GharAndroid;
+  if (A && A.saveBegin) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    if (A.saveBegin(file.name, file.type || "application/pdf")) {
+      for (let i = 0; i < buf.length; i += 196608) { let bin = ""; const part = buf.subarray(i, i + 196608); for (let j = 0; j < part.length; j += 8192) bin += String.fromCharCode.apply(null, part.subarray(j, j + 8192)); A.saveChunk(btoa(bin)); }
+      A.saveEnd(); return;
+    }
+  }
+  const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click();
+};
 const waLink = (num, msg) => `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
 const loadScript = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
 const isDark = () => document.documentElement.dataset.theme === "dark";
-function applyTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem("gs_theme", t); } catch { } const m = document.getElementById("tc"); if (m) m.content = t === "dark" ? "#070b16" : "#e8edf7"; }
+function applyTheme(t) { document.documentElement.dataset.theme = t; try { window.GharAndroid && GharAndroid.bars(t === "dark"); } catch { } try { localStorage.setItem("gs_theme", t); } catch { } const m = document.getElementById("tc"); if (m) m.content = t === "dark" ? "#070b16" : "#e8edf7"; }
+try { window.GharAndroid && GharAndroid.bars(isDark()); } catch { }
 const favs = () => { try { return JSON.parse(localStorage.getItem("gs_fav") || "[]"); } catch { return []; } };
 const setFav = (id, on) => { const a = favs().filter(x => x !== id); if (on) a.push(id); try { localStorage.setItem("gs_fav", JSON.stringify(a)); } catch { } };
 let COMM = mergeComm(null);
@@ -790,7 +802,7 @@ async function viewInvoice(id) {
     </div>
     <div class="grid2"><button class="btn pri" id="pdf">${ic("dl")} PDF download</button><button class="btn cy" id="shr">${ic("wa")} WhatsApp share</button></div>
     ${role() === "customer" && active ? `<a class="btn full" style="margin-top:10px" href="${waLink(CFG.wa, `Warranty claim: Invoice ${inv.number}, ${(CATS[inv.category] || {}).n || ""}. Masla: `)}" target="_blank">${ic("shield")} Warranty claim karein</a>` : ""}`;
-  $("#pdf").onclick = async () => { try { const f = await invoicePDF(inv); const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); } catch (e) { toast("PDF nahi bana: " + errMsg(e)); } };
+  $("#pdf").onclick = async () => { try { const f = await invoicePDF(inv); await deliverFile(f); } catch (e) { toast("PDF nahi bana: " + errMsg(e)); } };
   $("#shr").onclick = async () => {
     try { const f = await invoicePDF(inv); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Invoice " + inv.number, text: `${CFG.brand} invoice ${inv.number}` }); return; } } catch { }
     open(waLink("", `${CFG.brand} Invoice ${inv.number}\nService: ${(CATS[inv.category] || {}).n || ""}\nAmount: ${rs(inv.amount)}\nWarranty: ${inv.warrantyDays} din (valid till ${day(till)})\nPartner: ${inv.partnerName}`), "_blank");
@@ -1139,7 +1151,7 @@ async function viewLegalNew(type, pid) {
     $("#ed").onclick = () => { st.step = 0; formStep(); };
     $("#dl").onclick = e => { const bt = e.target.closest("button"); if (!bt || bt.dataset.d === st.dl) return; st.dl = bt.dataset.d; sfx.tap(); result(false); };
     $("#who").onclick = e => { const bt = e.target.closest("button"); if (!bt) return; st.d.split = bt.dataset.w; persist(); const sc = $("#pp").scrollTop; result(false); $("#pp").scrollTop = sc; };
-    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(dr, f, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft-" + st.dl); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
+    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(dr, f, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft-" + st.dl); await deliverFile(file); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
     $("#snd").onclick = () => sendSheet(dr, f);
   };
   const sendSheet = (dr, f) => {
@@ -1181,7 +1193,7 @@ async function viewDraft(id) {
       ${dr.fees ? `<h2>${ic("wallet")} Fees aur hissa</h2><div class="glass card">${feeHTML(dr.type, dr.fees)}</div>` : ""}
       <button class="btn pri full" id="pdf" style="margin-top:12px">${ic("dl")} PDF download</button>`;
     const d1 = $("#dl"); if (d1) d1.onclick = e => { const bt = e.target.closest("button"); if (!bt || bt.dataset.d === dl) return; dl = bt.dataset.d; sfx.tap(); draw(); };
-    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(doc, dr.fees, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft-" + (doc.lang || "en")); const x = document.createElement("a"); x.href = URL.createObjectURL(file); x.download = file.name; x.click(); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
+    $("#pdf").onclick = async e => { const bt = e.currentTarget; bt.disabled = true; try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"); const file = await draftPDF(doc, dr.fees, window.jspdf.jsPDF, "GharSaathi-" + L.name.replace(/[^A-Za-z]+/g, "-") + "-draft-" + (doc.lang || "en")); await deliverFile(file); sfx.ok(); } catch (er) { toast("PDF nahi bana: " + errMsg(er)); } bt.disabled = false; };
   };
   draw();
 }
