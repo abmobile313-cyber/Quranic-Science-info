@@ -1049,7 +1049,7 @@ function busyOn() { hz.busy = true; hz.busyAt = Date.now(); }
 function busyOff() { hz.busy = false; if (hz.busyAt) { hz.cur.busyMs += Date.now() - hz.busyAt; hz.busyAt = 0; } }
 function hzResume(ai, idx) {
   const y = AY[ai]; clearAyahMarks(ai); const p = idx != null && idx >= y.first && idx <= y.last ? idx : y.first;
-  for (let i = y.first; i < p; i++) { setOk(i, i + 1); } hz.tr.setPos(p); markNext(); busyOff(); hz.lastAct = Date.now() + 600; hzStatus('listen'); recStart();
+  for (let i = y.first; i < p; i++) { setOk(i, i + 1); } hz.tr.setPos(p); markNext(); busyOff(); hz.lastAct = Date.now() + 600; hzStatus('listen'); recStart(); setTimeout(mistCardHide, 1600);
 }
 /* play only the faulty word (+ the next one) from the word-by-word audio; falls back to the whole ayah if that audio is not available */
 let wAu = null;
@@ -1180,12 +1180,31 @@ function speakWarn(done, kind) {
   };
   try { speechSynthesis.cancel(); } catch (e) { } nx();
 }
+/* Build 38: the "different word" card (like nextayah): which word, what kind of mistake, hear the right word, how many times on this word */
+function mistCard(ev, tries) {
+  try {
+    const w = SC[ev.idx]; if (!w) return; let c = document.getElementById('rmc');
+    if (!c) {
+      c = document.createElement('div'); c.id = 'rmc'; document.body.appendChild(c);
+      c.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; if (b.dataset.m === 'x') c.hidden = true; else if (b.dataset.m === 'p' && c._idx != null) { try { playWordsFrom(c._idx, 1, () => { }); } catch (x) { } } });
+    }
+    c._idx = ev.idx; const u = A.st().ui, nn = v => u === 'ur' ? ad(v) : v;
+    const kind = ev.kind === 'skip' ? L3('لفظ چھوٹ گیا', 'Lafz chhoot gaya', 'Word skipped') : ev.kind === 'jump' ? L3('کسی اور جگہ چلے گئے', 'Doosri jagah chale gaye', 'Jumped elsewhere') : L3('دوسرا لفظ', 'Alag lafz', 'Different word');
+    const prev = SC[ev.idx - 1], ctx = (prev && prev.ai === w.ai ? prev.t + ' ' : '') + w.t;
+    const foot = tries <= 1 ? L3('اس لفظ پر پہلی بار', 'Is lafz par pehli baar', '1st time on this word') : L3('اس لفظ پر ' + nn(tries) + ' بار', 'Is lafz par ' + tries + ' baar', tries + (tries === 2 ? 'nd' : tries === 3 ? 'rd' : 'th') + ' time on this word');
+    c.innerHTML = `<div class="rmc-h"><div><b>${esc(ayRef(w.ai))}</b><small>${esc(L3('لفظ', 'Lafz', 'Word'))} ${nn(w.w || ev.idx - AY[w.ai].first + 1)}</small></div><button data-m="x" aria-label="Close">✕</button></div>` +
+      `<div class="rmc-ctx ar" dir="rtl">${esc(ctx)}</div><div class="rmc-row"><button data-m="p" class="rmc-p" aria-label="Play">▶</button><span class="ar" dir="rtl">${esc(w.t)}</span></div>` +
+      `<div class="rmc-k">${esc(kind)}</div><div class="rmc-f">${esc(foot)}</div>`;
+    c.hidden = false;
+  } catch (e) { }
+}
+function mistCardHide() { const c = document.getElementById('rmc'); if (c) c.hidden = true; }
 function hzMistake(ev) {
   busyOn(); recStop(); const w = SC[ev.idx], ai = w.ai, y = AY[ai];
   { const L = hz.cur.mist[hz.cur.mist.length - 1]; if (!(L && L.ai === ai && Date.now() - L.abs < 2500)) hz.cur.mist.push({ ai, idx: ev.idx, kind: ev.kind, n: ev.n || 0, to: ev.to, heard: ev.heard, t: Date.now() - hz.cur.t0, abs: Date.now() }); else { L.kind = ev.kind; L.abs = Date.now(); } }
   const e = q(w.loc); if (e) { e.classList.add('bad'); e.classList.remove('ok'); } okSet.delete(w.loc);
   hzStatus('wrong', 'bad'); beep3();
-  hz.retry = hz.retry || {}; const tries = hz.retry[ev.idx] = (hz.retry[ev.idx] || 0) + 1;
+  hz.retry = hz.retry || {}; const tries = hz.retry[ev.idx] = (hz.retry[ev.idx] || 0) + 1; mistCard(ev, tries);
   setTimeout(() => { if (!hz.on) return; speakWarn(() => {
     if (!hz.on) return;
     const whole = () => { delete hz.retry[ev.idx]; playCorrection(ai, () => { if (hz.on) hzResume(ai); }); };
@@ -1327,7 +1346,7 @@ function hzStop() {
   trk(null);
   if (hz.on && hz.tr && !hz.finished) { try { const w = SC[Math.min(hz.tr.p, SC.length - 1)]; if (w) snapSave(w.ai, true); } catch (e) { } }
   { const S0 = A.st(); if (S0.trwWas) { S0.trw = true; delete S0.trwWas; A.save(); } }
-  recEnd(); hz.on = false; hz.want = false; hz.busy = false; recStop(); clearInterval(hz.sil); stopAudio(); wakeOff(); $('#rhz').hidden = true; $('#rMic').classList.remove('on');
+  mistCardHide(); recEnd(); hz.on = false; hz.want = false; hz.busy = false; recStop(); clearInterval(hz.sil); stopAudio(); wakeOff(); $('#rhz').hidden = true; $('#rMic').classList.remove('on');
   $('#rpage').classList.remove('mem'); document.querySelectorAll('#rpage .nx,#rpage .bad,#rpage .ok').forEach(e => e.classList.remove('nx', 'bad', 'ok')); okSet = new Set();
 }
 function hzDaurEnd() {

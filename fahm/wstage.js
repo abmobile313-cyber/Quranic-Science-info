@@ -325,14 +325,14 @@ function dataFor(i) {
   const { S: S_, A } = API.cur(), W = A.words[i], st = API.st(), u = st.ui, lem = specFor(W, S_, A, i);
   const m = motifFor(W, lem), [mm, mc] = API.wordMeaning(W), rtl = u === 'ur';
   const tl = String(W.tl || '').replace(/'/g, '’');
-  const l1 = rtl ? W.ar : tl, l2 = mm;
+  const l1 = rtl ? (W.ip || W.ar) : tl, l2 = mm;
   let labs;
   const note = lem && lem.n ? (u === 'ur' ? lem.n.ur : u === 'ru' ? lem.n.ru : lem.n.en) : '', gram = gramOf(W, u);
-  labs = m === 'arrow' ? [W.ar, rtl ? '' : tl, mm] : m === 'waves' ? [rtl ? '' : tl ? 'love' : '', '', rtl ? W.ar : tl] : [rtl ? W.ar : tl, mm, rtl ? '' : tl];
-  if (m === 'waves') labs = [u === 'ur' ? 'محبت' : u === 'ru' ? 'mohabbat' : 'love', u === 'ur' ? 'شکر' : u === 'ru' ? 'shukr' : 'gratitude', rtl ? W.ar : tl];
+  labs = m === 'arrow' ? [W.ip || W.ar, rtl ? '' : tl, mm] : m === 'waves' ? [rtl ? '' : tl ? 'love' : '', '', rtl ? (W.ip || W.ar) : tl] : [rtl ? (W.ip || W.ar) : tl, mm, rtl ? '' : tl];
+  if (m === 'waves') labs = [u === 'ur' ? 'محبت' : u === 'ru' ? 'mohabbat' : 'love', u === 'ur' ? 'شکر' : u === 'ru' ? 'shukr' : 'gratitude', rtl ? (W.ip || W.ar) : tl];
   if (m === 'rings') labs = u === 'ur' ? ['مالک', 'پرورش', 'سہارا'] : u === 'ru' ? ['Maalik', 'Parvarish', 'Sahaara'] : ['owns', 'nurtures', 'sustains'];
   if (m === 'orbits') labs = [(u === 'ur' ? 'نشانی' : u === 'ru' ? 'nishani' : 'a sign'), '', ''];
-  if (m === 'crescent') labs = [rtl ? W.ar : tl, mm, ''];
+  if (m === 'crescent') labs = [rtl ? (W.ip || W.ar) : tl, mm, ''];
   let alt = 0; if (i > 0) { try { const W0 = A.words[i - 1]; if (motifFor(W0, specFor(W0, S_, A, i - 1)) === m) alt = 1; } catch (e) { } }
   return { W, m, mm, mc, rtl, tl, note, gram, labs, alt, seed: hash(W.ar + (W.root || '')) };
 }
@@ -370,9 +370,28 @@ function step(d) {
 function buildAyah() {
   const { S: S_, A } = API.cur(), st = API.st(), L = S[st.ui] || S.en;
   const wts = A.words.map(w => Math.max(1, API.strip(w.ar).length));
-  Q('#wsAy').innerHTML = A.words.map((w, i) => `<button class="wsw" data-i="${i}" style="flex:${wts[i]} 1 auto"><span class="a">${esc(w.ar)}</span><i class="rl"></i><b class="ix">${String(i + 1).padStart(2, '0')}</b><em>${st.ui === 'ur' ? '' : esc(String(w.tl || '').replace(/'/g, '’'))}</em></button>`).join('');
+  Q('#wsAy').innerHTML = A.words.map((w, i) => `<button class="wsw" data-i="${i}" style="flex:${wts[i]} 1 auto"><span class="a">${esc(w.ip || w.ar)}</span><i class="rl"></i><b class="ix">${String(i + 1).padStart(2, '0')}</b><em>${st.ui === 'ur' ? '' : esc(String(w.tl || '').replace(/'/g, '’'))}</em></button>`).join('');
   Q('#wsRef').textContent = `${API.sName(S_)[0]} ${S_.n}:${A.v}`;
   const nn = A.words.length; el.classList.toggle('d1', nn > 9 && nn <= 16); el.classList.toggle('d2', nn > 16 && nn <= 26); el.classList.toggle('d3', nn > 26);
+}
+/* ---------- KEY FRAMES look (Build 38) ----------
+   One idea per picture: the word itself pops in a cyan selection box (corner handles), its meaning appears word by word
+   with the key word boxed, and the picture behind does not cut - the camera glides from the last word to this one
+   and keeps drifting slowly while the voice talks. */
+function kfKey(W) { return `<div class="kf-key" data-ws="det"><span class="kf-box"><i class="c a"></i><i class="c b"></i><i class="c c"></i><i class="c d"></i><b class="ar">${esc(W.ip || W.ar)}</b></span></div>`; }
+function kfCap(mm) {
+  const ws = String(mm || '').trim().split(/\s+/).filter(Boolean); if (!ws.length) return '';
+  let k = 0, best = -1; ws.forEach((w, j) => { const n = w.replace(/[^\p{L}]/gu, '').length; if (n > best) { best = n; k = j; } });
+  return ws.map((w, j) => `<span class="kf-w${j === k && ws.length > 1 ? ' kf-k' : ''}" style="--d:${(0.18 + j * 0.07).toFixed(2)}s">${esc(w)}</span>`).join(' ');
+}
+let kfPrev = -2;
+function kfGlide(i) {
+  try {
+    const c = Q('#wsCv'); if (!c || !c.animate) return;
+    const dir = i >= kfPrev ? 1 : -1, sx = (((i * 7) % 5) - 2) * 1.6 * dir, sy = (((i * 3) % 3) - 1) * 1.8;
+    if (kfPrev !== -2 && !matchMedia('(prefers-reduced-motion: reduce)').matches) c.animate([{ translate: `${sx}% ${sy}%`, scale: 1.14 }, { translate: '0% 0%', scale: 1 }], { duration: 900, easing: 'cubic-bezier(.65,0,.35,1)' });
+  } catch (e) { }
+  kfPrev = i;
 }
 function set(i) {
   idx = i; if (!isOpen) return; t0 = performance.now();
@@ -380,7 +399,7 @@ function set(i) {
   document.querySelectorAll('#wsAy .wsw').forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('seen', i >= 0 && k < i); b.classList.toggle('all', i < 0 || i >= n); });
   const cnt = Q('#wsCnt'), body = Q('#wsBody'); el.classList.toggle('intro', i < 0); el.classList.toggle('outro', i >= n);
   if (i < 0) {
-    cnt.textContent = ''; body.innerHTML = `<div class="ws-hint">${esc(L.tap)}</div><button class="ws-begin" data-ws="begin">${esc(L.begin)}</button>`; drawMeta = null; return;
+    kfPrev = -2; cnt.textContent = ''; body.innerHTML = `<div class="ws-hint">${esc(L.tap)}</div><button class="ws-begin" data-ws="begin">${esc(L.begin)}</button>`; drawMeta = null; return;
   }
   if (i >= n) {
     const code = st.tl.find(c => A.tr[c]) || 'en', rtl = ['ur', 'urj', 'urm', 'urh', 'urk', 'urq', 'urg', 'urn', 'urz', 'ar', 'fa'].includes(code);
@@ -388,9 +407,10 @@ function set(i) {
   }
   const d = dataFor(i); drawMeta = d;
   cnt.textContent = `— ${L.word} ${i + 1} ${L.of} ${n}`;
-  body.innerHTML = `<div class="ws-m ${d.rtl ? 'u' : ''}" ${d.rtl ? 'dir="rtl"' : ''} data-ws="det">${esc(d.mm)}</div><button class="ws-more" data-ws="det"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg><span>${esc((SH[st.ui] || SH.en).more)}</span></button>`;
+  body.innerHTML = kfKey(d.W) + `<div class="ws-m kf-cap ${d.rtl ? 'u' : ''}" ${d.rtl ? 'dir="rtl"' : ''} data-ws="det">${kfCap(d.mm)}</div><button class="ws-more" data-ws="det"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg><span>${esc((SH[st.ui] || SH.en).more)}</span></button>`;
+  kfGlide(i);
   if (sheetOn) fillSheet();
-  const ac = Q('#wsAy .wsw.on'); if (ac && ac.scrollIntoView) { try { ac.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { } }
+  const ac = Q('#wsAy .wsw.on'); if (ac && ac.scrollIntoView) { try { ac.scrollIntoView({ block: 'nearest', inline: (el.classList.contains('d2') || el.classList.contains('d3')) ? 'center' : 'nearest' }); } catch (e) { } }
 }
 
 /* ---------- details sheet: opens only on tap, transparent glass ---------- */
@@ -413,13 +433,13 @@ function fillSheet() {
   const lang = []; if (W.en) lang.push(['En', W.en]); if (W.ur) lang.push(['اردو', W.ur]); if (W.ru) lang.push(['Ru', W.ru]); if (W.hi) lang.push(['हिं', W.hi]);
   const langs = lang.length ? `<div class="sh-sec">${esc(T.langs)}</div><div class="sh-lg">${lang.map(([k, v]) => `<div><em>${esc(k)}</em><span>${esc(v)}</span></div>`).join('')}</div>` : '';
   const same = A.words.map((w2, k) => ({ w2, k })).filter(o => W.root && o.k !== idx && o.w2.root === W.root);
-  const sameH = same.length ? `<div class="sh-sec">${esc(T.same)}</div><div class="sh-same">${same.map(o => `<button class="ar" data-pick="${o.k}">${esc(o.w2.ar)}</button>`).join('')}</div>` : '';
+  const sameH = same.length ? `<div class="sh-sec">${esc(T.same)}</div><div class="sh-same">${same.map(o => `<button class="ar" data-pick="${o.k}">${esc(o.w2.ip || o.w2.ar)}</button>`).join('')}</div>` : '';
   const chips = `<div class="sh-chips">${gram ? `<span>${esc(gram)}</span>` : ''}<span>${esc(T.pos2)} ${nu(idx + 1)} ${esc(T.of)} ${nu(n)}</span><span>${esc(API.sName(S_)[0])} ${nu(S_.n)}:${nu(A.v)}</span></div>`;
   const note = d.note ? `<div class="sh-note ${d.rtl ? 'u' : ''}" ${d.rtl ? 'dir="rtl"' : ''}><em>${esc(T.note)}</em> ${esc(d.note)}</div>` : '';
   let ij = ''; try { ij = window.FahmIjaz ? FahmIjaz.html(S_.n, A.v, W.ar, u, esc) : ''; } catch (er) { } try { if (window.FahmMiracle) ij += FahmMiracle.html(S_.n, A.v, W.ar, u, esc, W.root); } catch (er) { } try { if (window.FahmEjaz) ij += FahmEjaz.html(S_.n, A.v, W, u, esc); } catch (er) { } try { if (window.FahmTajweed) ij += FahmTajweed.html(A.words, idx, u, esc); } catch (er) { }
   const e = sheetEl();
   e.innerHTML = `<div class="sh-grab" data-ws="sx"></div><button class="sh-x" data-ws="sx" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <div class="sh-head"><div class="sh-ar ar">${esc(W.ar)}</div><div class="sh-tl">${rtlSafe(tl, u)}</div><div class="sh-mm ${d.rtl ? 'u' : ''}" ${d.rtl ? 'dir="rtl"' : ''}>${esc(d.mm)}</div></div>
+  <div class="sh-head"><div class="sh-ar ar">${esc(W.ip || W.ar)}</div><div class="sh-tl">${rtlSafe(tl, u)}</div><div class="sh-mm ${d.rtl ? 'u' : ''}" ${d.rtl ? 'dir="rtl"' : ''}>${esc(d.mm)}</div></div>
   ${chips}${ij}${W.root ? `<div class="sh-sec">${esc(T.pic)}</div><div class="sh-root" dir="rtl">${rootL}</div>` : ''}${note}${stats}${langs}${sameH}${where}`;
 }
 const rtlSafe = (t, u) => u === 'ur' ? '' : esc(t);
@@ -451,7 +471,7 @@ function renderWord(c, w, h, t, W, i, words) {
   const st = API.st(), u = st.ui, lem = (window.FAHM_LEM || {})[API.lemKey(W.ar)] || null, m = motifFor(W, lem), mm = API.wordMeaning(W)[0], rtl = u === 'ur', tl = String(W.tl || '').replace(/'/g, '’');
   let alt = 0; if (words && i > 0) { const W0 = words[i - 1]; if (motifFor(W0, (window.FAHM_LEM || {})[API.lemKey(W0.ar)] || null) === m) alt = 1; }
   const d = { W, m, mm, rtl, tl, alt, seed: hash(W.ar + (W.root || '')) };
-  const P = { l: [rtl ? W.ar : tl, mm, ''], seed: d.seed, rtl, W, g: glossOf(W) };
+  const P = { l: [rtl ? (W.ip || W.ar) : tl, mm, ''], seed: d.seed, rtl, W, g: glossOf(W) };
   drawWord(c, w, h, t, d, P, true);
   return m;
 }

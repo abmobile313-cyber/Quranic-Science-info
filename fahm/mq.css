@@ -725,3 +725,48 @@ body.light #xt .xt-h{background:linear-gradient(180deg,#7a1a2c,#5a1424)}body.lig
 body.light .sh-mz .mz-sci{background:rgba(255,255,255,.6);border-color:rgba(20,120,150,.35)}
 body.light .sh-mz .mz-sci li{color:#10333d}body.light .sh-mz .mz-sci li b{background:rgba(20,120,150,.12);color:#0b6f87}
 body.light .sh-mz .mz-sci h5{color:#0b6f87}body.light .sh-mz .mz-qh{color:#8a5a0c}
+
+/* ===== Build 38: KEY FRAMES word stage + IndoPak font everywhere a word is shown ===== */
+#ws .wsw .a,#ws .sh-ar,#ws .sh-same .ar,#wsSheet .ar{font-family:'DKIP','AmiriQ',serif}
+#ws .wsw .a{line-height:1.9;padding-bottom:.2em}
+#ws .ws-body{flex-wrap:nowrap;flex-direction:column;align-items:stretch;position:relative;z-index:2;padding:4px 18px 8px;gap:2px;background:linear-gradient(rgba(18,6,12,.88),rgba(18,6,12,.55) 70%,transparent)}
+#ws .kf-key{flex:none;display:flex;justify-content:center;padding:4px 0 12px}
+#ws .ws-body .ws-more{align-self:center}
+#ws .ws-body .kf-cap{text-align:center;font-size:clamp(24px,7vw,40px);line-height:1.25;flex:none}
+#ws .ws-body .kf-cap.u{line-height:1.7}
+/* long ayat (more than 12 words): the ayah strip becomes ONE scrolling line so the picture keeps its room */
+#ws.d2 .ws-ay,#ws.d3 .ws-ay,#ws.d1.long .ws-ay{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;justify-content:flex-start;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+#ws.d2 .ws-ay::-webkit-scrollbar,#ws.d3 .ws-ay::-webkit-scrollbar{display:none}
+#ws.d2 .wsw,#ws.d3 .wsw{flex:none!important;padding:0 7px}
+#ws.d2 .wsw .a,#ws.d3 .wsw .a{font-size:26px}
+#ws.d2 .wsw .ix,#ws.d3 .wsw .ix{font-size:8px}
+#ws .ws-ay{scroll-behavior:smooth}
+#ws .kf-box{position:relative;display:inline-block;padding:2px 22px 0;border:1.5px solid #35c4ff;background:rgba(53,196,255,.07);border-radius:3px;animation:kfPop .75s cubic-bezier(.2,1.5,.4,1) both,kfGlow 3.2s ease-in-out .8s infinite}
+#ws .kf-box b{display:block;font:400 clamp(38px,11vw,62px)/1.9 'DKIP','AmiriQ',serif;color:#f3d98b;text-shadow:0 0 22px rgba(220,171,64,.55);white-space:nowrap;font-weight:400}
+#ws .kf-box .c{position:absolute;width:9px;height:9px;background:#0c1418;border:1.5px solid #35c4ff;border-radius:1px}
+#ws .kf-box .c.a{left:-5px;top:-5px}#ws .kf-box .c.b{right:-5px;top:-5px}#ws .kf-box .c.c{left:-5px;bottom:-5px}#ws .kf-box .c.d{right:-5px;bottom:-5px}
+#ws .kf-cap .kf-w{display:inline-block;opacity:0;transform:translateY(12px);animation:kfWord .5s cubic-bezier(.2,1.3,.4,1) var(--d) forwards;padding:0 .12em}
+#ws .kf-cap .kf-k{position:relative;border:1.5px solid #35c4ff;border-radius:3px;background:rgba(53,196,255,.12);color:#fff;margin:0 .1em;animation:kfWord .5s cubic-bezier(.2,1.3,.4,1) var(--d) forwards,kfKeyOn .6s ease calc(var(--d) + .25s) both}
+#ws .kf-cap{flex:1 1 0;min-width:0}
+#ws.intro .kf-key,#ws.outro .kf-key{display:none}
+#ws #wsCv{clip-path:inset(0);animation:kfDrift 16s ease-in-out infinite alternate;will-change:transform}
+@keyframes kfPop{0%{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
+@keyframes kfGlow{0%,100%{box-shadow:0 0 0 rgba(53,196,255,0)}50%{box-shadow:0 0 26px rgba(53,196,255,.35)}}
+@keyframes kfWord{to{opacity:1;transform:none}}
+@keyframes kfKeyOn{from{box-shadow:0 0 0 rgba(53,196,255,0)}to{box-shadow:0 0 16px rgba(53,196,255,.45)}}
+@keyframes kfDrift{from{transform:scale(1) translate(0,0)}to{transform:scale(1.07) translate(-1.2%,.9%)}}
+@media (prefers-reduced-motion:reduce){#ws #wsCv,#ws .kf-box{animation:none}#ws .kf-cap .kf-w{opacity:1;transform:none;animation:none}}
+
+/* Build 38: "different word" mistake card in Hafiz mode */
+#rmc{position:fixed;left:12px;right:12px;bottom:178px;z-index:95;max-width:440px;margin:0 auto;padding:12px 14px 10px;border-radius:18px;background:rgba(24,12,18,.94);border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 34px rgba(0,0,0,.55);color:#f3e9d2;animation:kfWord .35s cubic-bezier(.2,1.3,.4,1) both;font-family:system-ui,sans-serif}
+#rmc[hidden]{display:none}
+#rmc .rmc-h{display:flex;justify-content:space-between;align-items:flex-start}
+#rmc .rmc-h b{display:block;font-size:14px}#rmc .rmc-h small{font-size:12px;opacity:.65}
+#rmc .rmc-h button{background:none;border:0;color:inherit;opacity:.7;font-size:18px;padding:2px 6px;cursor:pointer}
+#rmc .rmc-ctx{margin:8px 0 2px;text-align:center;font:400 22px/1.9 'DKIP','AmiriQ',serif;opacity:.75;border-top:1px solid rgba(255,255,255,.1);padding-top:6px}
+#rmc .rmc-row{display:flex;align-items:center;justify-content:center;gap:12px;margin:2px 0 8px;padding:6px 12px;border-radius:14px;background:rgba(255,255,255,.06)}
+#rmc .rmc-row .ar{font:400 34px/1.9 'DKIP','AmiriQ',serif;color:#f3d98b}
+#rmc .rmc-p{width:40px;height:40px;border-radius:50%;border:0;background:#35c4ff;color:#06222c;font-size:16px;cursor:pointer}
+#rmc .rmc-k{display:table;margin:0 auto 8px;padding:4px 14px;border-radius:20px;background:rgba(255,80,80,.18);color:#ff8f8f;font-size:13px;font-weight:600}
+#rmc .rmc-f{font-size:12px;opacity:.6;border-top:1px solid rgba(255,255,255,.1);padding-top:6px}
+body.l-ur #rmc,body.l-ur #rmc .rmc-k,body.l-ur #rmc .rmc-f{font-family:'NastaliqU',serif}

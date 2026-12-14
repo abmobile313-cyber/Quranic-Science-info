@@ -373,7 +373,7 @@ B.cast = (p, S) => {
       g.position.y = by + Math.sin(G * .9) * .05; g.rotation.y = Math.sin(G * .23) * .06;
       if (now - lastDraw < 1 / 30) return; lastDraw = now;
       const words = FahmWS.curWords(); if (!words || !words.length) return;
-      let i = -1; const sw = document.querySelector('#sw .ar'), tx = sw && sw.textContent.trim();
+      let i = -1; const sw = document.querySelector('#sw .ar'), tx = sw && (sw.dataset.ar || sw.textContent).trim();
       if (tx) { for (let k = Math.max(0, last); k < words.length && i < 0; k++) if (words[k].ar === tx) i = k; for (let k = 0; k < words.length && i < 0; k++) if (words[k].ar === tx) i = k; }
       if (i < 0) { i = S.reveal; if (i < 0) i = 0; if (i >= words.length) i = Math.floor(G / 2.8) % words.length; }
       if (i !== last) { last = i; t0 = now; }

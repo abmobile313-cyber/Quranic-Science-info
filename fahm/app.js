@@ -53,12 +53,12 @@ function setCx(spec, S, A) {
   const c = st.tl.find(x => A.tr && A.tr[x]) || (st.ui === 'ur' ? 'ur' : st.ui === 'ru' ? 'rur' : 'en'), t = (A.tr && A.tr[c]) || '', rtl = RTL[c] || (URD.includes(c) && c !== 'rur'), cap = capOf(spec, `${S.n}:${A.v}`) || '';
   $('#cx').innerHTML = (t ? `<div class="cxt${rtl ? ' rtl' : ''}${URD.includes(c) && c !== 'rur' ? ' u' : ''}"${rtl ? ' dir="rtl"' : ''}>${esc(t)}<small>${esc(lName(c))} · ${esc(tName(c))}</small></div>` : '') + (cap ? `<div class="cxs">${esc(cap)}</div>` : '');
 }
-function setSw() { const e = $('#sw'); if (!e) return; const w = cur().W, [m, c] = wordMeaning(w); e.innerHTML = `<b class="ar">${esc(w.ar)}</b><span class="${c}">${esc(m)}</span>`; }
+function setSw() { const e = $('#sw'); if (!e) return; const w = cur().W, [m, c] = wordMeaning(w); e.innerHTML = `<b class="ar" data-ar="${esc(w.ar)}">${esc(w.ip || w.ar)}</b><span class="${c}">${esc(m)}</span>`; }
 function renderAyah(keepPlay) {
   const { S, A } = cur(); if (st.w >= A.words.length) st.w = 0;
   const sn = sName(S); $('#tAr').textContent = sn[0]; $('#tSub').textContent = sn[1];
   $('#ayahNo').textContent = `${T('ayah')} \u2066${A.v} / ${S.ayat.length}\u2069`; $('#storyH').textContent = T('story');
-  $('#words').innerHTML = A.words.map((w, i) => { const [m, c] = wordMeaning(w); return `<button class="w" data-i="${i}"><span class="a ar">${esc(w.ar)}</span><span class="m ${c}">${esc(m)}</span></button>`; }).join('');
+  $('#words').innerHTML = A.words.map((w, i) => { const [m, c] = wordMeaning(w); return `<button class="w" data-i="${i}"><span class="a ar">${esc(w.ip || w.ar)}</span><span class="m ${c}">${esc(m)}</span></button>`; }).join('');
   const spec = window.FAHM_SCENES[`${S.n}:${A.v}`] || (window.FahmCompose ? FahmCompose.spec(S, A) : { sky: 'night', items: [], cx: { ur: '', en: '' } });
   videoFor(`${S.n}:${A.v}`);
   scene.set(spec); scene.all(); setCx(spec, S, A);
@@ -83,9 +83,9 @@ function renderWordCard() {
   if (W.root && rootIdx[W.root]) {
     const seen = new Set([stripD(W.ar)]), items = [];
     for (const r of rootIdx[W.root]) { const w = D.surahs[r.s].ayat[r.a].words[r.w], k = stripD(w.ar); if (seen.has(k)) continue; seen.add(k); items.push(r); if (items.length >= 8) break; }
-    if (items.length) same = `<div class="hint">${T('same')}</div><div class="same">${items.map(r => { const w = D.surahs[r.s].ayat[r.a].words[r.w], [mm] = wordMeaning(w); return `<button data-go="${r.s},${r.a},${r.w}"><b class="ar">${esc(w.ar)}</b>${esc(mm)}</button>`; }).join('')}</div>`;
+    if (items.length) same = `<div class="hint">${T('same')}</div><div class="same">${items.map(r => { const w = D.surahs[r.s].ayat[r.a].words[r.w], [mm] = wordMeaning(w); return `<button data-go="${r.s},${r.a},${r.w}"><b class="ar">${esc(w.ip || w.ar)}</b>${esc(mm)}</button>`; }).join('')}</div>`;
   }
-  $('#wordcard').innerHTML = `<div class="wc-top"><div class="wc-ar ar">${esc(W.ar)}</div><div class="wc-info">${st.ui === 'ur' ? '' : `<div class="wc-tl">${esc(W.tl)}</div>`}<div class="wc-m ${c}">${esc(m)}</div></div><button class="spk" id="spkW" aria-label="${T('listen')}"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" style="stroke:currentColor;stroke-width:2;fill:none"/></svg></button></div>${rootHtml}${same}`;
+  $('#wordcard').innerHTML = `<div class="wc-top"><div class="wc-ar ar">${esc(W.ip || W.ar)}</div><div class="wc-info">${st.ui === 'ur' ? '' : `<div class="wc-tl">${esc(W.tl)}</div>`}<div class="wc-m ${c}">${esc(m)}</div></div><button class="spk" id="spkW" aria-label="${T('listen')}"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" style="stroke:currentColor;stroke-width:2;fill:none"/></svg></button></div>${rootHtml}${same}`;
 }
 
 function renderTrans() {
