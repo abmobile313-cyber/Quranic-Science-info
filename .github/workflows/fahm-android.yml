@@ -41,13 +41,15 @@ jobs:
         with: { name: Fahm-apk, path: fahm-android/app/build/outputs/apk/release/app-release.apk }
       - name: Publish APK to download/
         run: |
-          mkdir -p download
-          cp fahm-android/app/build/outputs/apk/release/app-release.apk download/Fahm.apk
+          mkdir -p download out
+          cp fahm-android/app/build/outputs/apk/release/app-release.apk out/Fahm.apk
+          # GitHub refuses files over 100 MB in the repo; the APK now carries the offline letter-checker model, so only small APKs are also committed (the release always gets it)
+          if [ "$(stat -c%s out/Fahm.apk)" -lt 99000000 ]; then cp out/Fahm.apk download/Fahm.apk; git add download/Fahm.apk; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           NOTES='{}'; [ -f fahm/whatsnew.json ] && NOTES=$(cat fahm/whatsnew.json)
           jq -n --argjson c ${{ github.run_number }} --argjson n "$NOTES" '{code:$c,name:("1.0."+($c|tostring)),apk:"https://github.com/abmobile313-cyber/Quranic-Science-info/releases/latest/download/Fahm.apk",notes:$n}' > download/fahm-version.json
-          git add download/Fahm.apk download/fahm-version.json
+          git add download/fahm-version.json
           git commit -m "Fahm Android app build ${{ github.run_number }} [skip ci]" || exit 0
           git pull --rebase origin main
           git push
@@ -61,4 +63,4 @@ jobs:
             gh release create fahm-stats install.txt open.txt -R $R --title "Fahmul Quraan - counters (do not delete)" --notes "The app fetches install.txt once per install and open.txt once per day. Their download counts = installs and daily opens." --latest=false
           fi
           NOTE=$(jq -r '.ru // "Naya version"' fahm/whatsnew.json 2>/dev/null || echo "Naya version")
-          gh release create fahm-$N download/Fahm.apk Fahm-play-unsigned.aab -R $R --title "Fahmul Quraan 1.0.$N" --notes "$NOTE" --latest
+          gh release create fahm-$N out/Fahm.apk Fahm-play-unsigned.aab -R $R --title "Fahmul Quraan 1.0.$N" --notes "$NOTE" --latest
