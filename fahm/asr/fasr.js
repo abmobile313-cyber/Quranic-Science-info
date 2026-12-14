@@ -92,7 +92,7 @@ async function start(onText, opt) {
     if (!U) { pre.push([c, rms]); if (pre.length > 5) pre.shift(); if (voiced) { U = { i: uid++, buf: pre.map(x => x[0]), e: pre.map(x => x[1]), t0: now, last: now, sr, read: 0 }; pre = []; } return; }
     U.buf.push(c); U.e.push(rms); if (voiced) U.last = now;
     const dur = n => n * c.length / sr;
-    if (now - U.last > pauseMs) { if (dur(U.buf.length) > .7) finals.push(U); U = null; }
+    if (now - U.last > pauseMs) { if (dur(U.buf.length) > .7) { U.paused = true; finals.push(U); } U = null; }
     else if (dur(U.buf.length) >= (rtf > .8 ? maxS + 5 : maxS)) {   /* slow phone: longer phrases = fewer model passes */
       /* cut at the quietest block between minS and the end (a gap between two words) */
       const a = Math.floor(minS * sr / c.length); let k = U.buf.length - 2, best = 1e9;
@@ -111,6 +111,7 @@ async function start(onText, opt) {
 async function readU(u) {
   const y = await to16k(concat(u.buf), u.sr), sec = y.length / 16000;
   if (sec < .6) return '';
+  u.y = y;   /* kept for the phoneme checker (FahmMU) */
   if (window.__fasrTap) window.__fasrTap(y);
   const t = performance.now();
   const job = lock.then(() => asr(y, { language: 'arabic', task: 'transcribe', max_new_tokens: Math.min(440, Math.round(sec * 22) + 12) })); lock = job.catch(() => { }); const r = await job;
@@ -126,8 +127,8 @@ async function pump() {
       if (finals.length) {
         /* behind? join the waiting phrases (up to ~24 s) into one read */
         let u = finals.shift(); const ids = [u.i];
-        while (finals.length && (u.buf.length + finals[0].buf.length) * 2048 / u.sr <= 24) { const v = finals.shift(); u = { i: u.i, buf: u.buf.concat(v.buf), sr: u.sr }; ids.push(v.i); }
-        const t = await readU(u); if (t && on && g === gen && cb) cb(u.i, t, true); continue;
+        while (finals.length && (u.buf.length + finals[0].buf.length) * 2048 / u.sr <= 24) { const v = finals.shift(); u = { i: u.i, buf: u.buf.concat(v.buf), sr: u.sr, paused: v.paused }; ids.push(v.i); }
+        const t = await readU(u); if (t && on && g === gen && cb) cb(u.i, t, true, u.y, !!u.paused); continue;
       }
       /* interim: only on a fast phone, when nothing waits, and the phrase grew by >=1.5 s */
       if (U && rtf < .45 && U.buf.length * 2048 / U.sr >= 2 && U.buf.length * 2048 / U.sr - U.read > 1.5) { const u = U; const n = u.buf.length; u.read = n * 2048 / u.sr; const t = await readU({ buf: u.buf.slice(0, n), sr: u.sr }); if (t && on && g === gen && cb && U === u) cb(u.i, t, false); continue; }

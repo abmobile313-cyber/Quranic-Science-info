@@ -671,7 +671,7 @@ function recStart() {
   if (!hz.want) return; hz.proc = {}; hz.prev = null; hz.sess++;
   if (hz.ai) {
     const my = hz.sess;
-    FahmASR.start((i, text, fin) => { if (my === hz.sess && hz.want && !hz.busy) onHeard('a' + my + '_' + i, text, fin); },
+    FahmASR.start((i, text, fin, y, paused) => { if (my === hz.sess && hz.want && !hz.busy) onHeard('a' + my + '_' + i, text, fin, y, paused); },
       { onLevel: v => { const m = $('#rMic'); if (m) m.style.setProperty('--lv', v.toFixed(2)); } })
       .catch(e => { if (/Permission|NotAllowed/i.test(String(e && (e.name || e.message)))) fatal('mic'); else { hz.ai = false; recStart(); } });
     return;
@@ -924,7 +924,7 @@ function aiBusy() { try { const a = FahmASR.activity(); return a.voiceAgo < Math
 function dbtMark(a, b) { for (let i = a; i < Math.min(b, SC.length); i++) { const e = q(SC[i].loc); if (e && !e.classList.contains('ok')) e.classList.add('dbt'); } }
 function aiRollback(ic) { const p1 = hz.tr.p; for (let i = ic.p0; i < p1; i++) { const w = SC[i]; if (!w) continue; okSet.delete(w.loc); const e = q(w.loc); if (e) e.classList.remove('ok'); } hz.cur.words = Math.max(0, hz.cur.words - (p1 - ic.p0)); hz.tr.p = ic.p0; }
 function aiAfterMove(p0) { if (hz.tr.p !== p0) { const w = SC[posAi()]; if (w) { ensureLoc(w.loc); markNext(); savePos(w.ai); if (hz.own) ownAdvance(w.ai); } } }
-function onHeardAI(idx, text, fin) {
+function onHeardAI(idx, text, fin, yPcm, paused) {
   if (!hz.on || hz.busy || !hz.tr) return; hz.lastRes = Date.now();
   const raw = String(text || '').trim().split(/\s+/).filter(Boolean), toks = raw.map(H.norm).filter(Boolean); if (!toks.length) return;
   hz.lastAct = Date.now(); hz.icom = hz.icom || {}; const ic = hz.icom[idx], p0 = hz.tr.p;
@@ -965,11 +965,11 @@ function onHeardAI(idx, text, fin) {
     else if (ev.t === 'lost') { hz.lostN = (hz.lostN || 0) + 1; if (hz.lostN === 3 && !hz.cur.lostWarned) { hz.cur.lostWarned = true; A.toast(L3('AI استاد کو آپ کی آواز صاف سمجھ نہیں آ رہی — فون منہ کے قریب رکھیں، یا شاید آپ کسی اور جگہ سے پڑھ رہے ہیں۔', 'AI Ustad ko aawaz saaf samajh nahin aa rahi — phone munh ke qareeb rakhein, ya shayad aap kisi aur jagah se padh rahe hain.', 'AI Ustad cannot follow clearly — hold the phone closer, or you may be reciting from another place.'), 6000); } }
     else if (ev.t === 'end') { hzDaurEnd(); return; }
   }
-  if (fin) setTimeout(() => harakatNotes(raw, pA), 0);
+  if (fin) { setTimeout(() => harakatNotes(raw, pA), 0); if (yPcm) phCheck(yPcm, pA, hz.tr.p); if (paused) waqfCheck(hz.tr.p - 1); }
   aiAfterMove(p0);
 }
-function onHeard(idx, text, fin) {
-  if (String(idx).charAt(0) === 'a') return onHeardAI(idx, text, fin);
+function onHeard(idx, text, fin, yPcm, paused) {
+  if (String(idx).charAt(0) === 'a') return onHeardAI(idx, text, fin, yPcm, paused);
   if (!hz.on || hz.busy || !hz.tr) return; hz.lastRes = Date.now();
   const toks = String(text || '').trim().split(/\s+/).map(H.norm).filter(Boolean);
   let done = hz.proc[idx] || 0;
@@ -1012,6 +1012,81 @@ function onHeard(idx, text, fin) {
   if (hz.tr.p !== p0) { const w = SC[posAi()]; if (w) ensureLoc(w.loc); markNext(); savePos(w.ai); if (hz.own && w) ownAdvance(w.ai); }
 }
 
+/* ---------- Letter-by-letter checker (Quran Muaalem phoneme model, asr/fmu.js) ----------
+   Every finished phrase (16 kHz audio) is also read by the phoneme model. Its text is aligned with the exact Hafs
+   phonetic script of the ayah(s) the Hafiz is in. Differences (wrong harf/makhraj, wrong harakah, madd too short/long,
+   missing/extra shadda, dropped word) are reported on the word. Sure ones = red + beeps; unsure ones = quiet note. */
+const PHK = { harakat: 1, letter: 1, 'madd-short': 1, 'madd-long': 1, 'shadda-missing': 1, 'shadda-extra': 1, skip: 1, drop: 1, extra: 1 };
+function phLabel(t) { const i = window.FahmMU && FahmMU.TYPE_INFO[t]; return i ? L3(i.ur, i.ro, i.en) : t; }
+function phDetail(ev) {
+  const g = x => { let t = String(x == null ? '' : x).replace(/[ڇ]/g, 'ْ'); if (t && /^[\u064B-\u065F\u0670\u06E1\u06E5\u06E6]+$/.test(t)) t = 'ـ' + t; return t || '—'; };
+  if (ev.sub === 'letter') return L3('آپ نے «' + g(ev.got) + '» پڑھا، درست «' + g(ev.exp) + '» ہے', 'Aap ne «' + g(ev.got) + '» padha, sahi «' + g(ev.exp) + '» hai', 'You said «' + g(ev.got) + '», correct is «' + g(ev.exp) + '»');
+  if (ev.sub === 'harakat') return L3('حرکت بدل گئی: «' + g(ev.got) + '» کی جگہ «' + g(ev.exp) + '»', 'Harkat badal gayi: «' + g(ev.exp) + '» ki jagah «' + g(ev.got) + '»', 'Vowel changed: «' + g(ev.got) + '» instead of «' + g(ev.exp) + '»');
+  if (ev.sub === 'madd-short' || ev.sub === 'madd-long') return L3('مد کی لمبائی: چاہیے ' + ev.exp + ' حرکت، آپ نے ' + ev.got, 'Madd ki lambai: chahiye ' + ev.exp + ' harf-barabar, aap ne ' + ev.got, 'Madd length: expected ' + ev.exp + ', you gave ' + ev.got);
+  if (ev.sub === 'shadda-missing' || ev.sub === 'shadda-extra') return L3('تشدید: چاہیے ' + ev.exp + '، آپ نے ' + ev.got, 'Shadda: chahiye ' + ev.exp + ', aap ne ' + ev.got, 'Shadda: expected ' + ev.exp + ', you gave ' + ev.got);
+  return '';
+}
+let phBad = 0;
+async function phCheck(y, pA, pB) {
+  try {
+    if (!hz.on || !hz.ai || !window.FahmMU || !hz.ph || !y || !y.length) return;
+    if (FahmMU.backlog() >= 2) { hz.cur.phSkip = (hz.cur.phSkip || 0) + 1; return; }   /* the phone is behind: skip this phrase rather than lag */
+    const my = hz.sess, lo = Math.max(0, pA - 2), hi = Math.min(SC.length - 1, Math.max(pB, pA) + 1);
+    const a0 = SC[lo].ai, a1 = Math.min(SC[hi].ai, a0 + 3), parts = [];
+    for (let a = a0; a <= a1; a++) {
+      const yy = AY[a], c = await FahmMU.cand(yy.s, yy.a, yy.first); if (!c) continue;
+      const nw = yy.last - yy.first + 1, okW = c.vars.every(v => (v.b || []).length === nw);
+      parts.push({ vars: okW ? c.vars : c.vars.map(v => Object.assign({}, v, { b: [0] })), base: yy.first, noWord: !okW });
+    }
+    if (!parts.length) return;
+    const heard = await FahmMU.run(y);
+    if (my !== hz.sess || !hz.on || hz.busy) return;
+    const r = FahmMU.verify(heard, [{ parts }]); if (!r) return;
+    const mw = r.ops.filter(o => o.k === 'm').map(o => o.r.w); if (!mw.length) return;
+    const fw = Math.min.apply(null, mw), lw = Math.max.apply(null, mw);
+    /* the phoneme model must agree with the word tracker about WHERE the Hafiz is; if not, say nothing */
+    if (r.per > PH_MAXPER || lw < pA - 2 || fw > pB + 2) return;
+    hz.cur.phN = (hz.cur.phN || 0) + 1;
+    const list = FahmMU.perWord(r.findings).filter(f => f.w >= lo && f.w <= hi && SC[f.w]);
+    let hard = 0;
+    for (const f of list) {
+      const w = SC[f.w], now = Date.now(), noW = parts.some(p => p.noWord && f.w >= p.base && f.w <= AY[SC[p.base].ai].last);
+      const sure = f.hard && !noW && phSure(f);
+      if (sure) {
+        const ev = { t: 'mistake', idx: f.w, kind: 'ph', sub: f.type, exp: f.exp, got: f.got, heard: [] };
+        const dupK = f.w + ':' + f.type; hz.phSeen = hz.phSeen || {}; if (hz.phSeen[dupK] && now - hz.phSeen[dupK] < 4000) continue; hz.phSeen[dupK] = now;
+        if (!flowOn()) { hzMistake(ev); return; }
+        hzFlowMistake(ev, true); hard++;
+      } else {
+        hz.cur.soft.push({ ai: w.ai, idx: f.w, kind: 'makhraj', n: 0, heard: [], letters: [phLabel(f.type)], t: Date.now() - hz.cur.t0, abs: Date.now(), ph: 1 });
+        const e = q(w.loc); if (e) e.classList.add('hk');
+      }
+    }
+  } catch (e) { console.warn('phCheck', e); }
+}
+/* Wrong place to stop: the phrase ended at a real pause (>= 0.65 s) on a word that carries the mushaf's "laa" sign (ۙ = do not stop here)
+   in the MIDDLE of an ayah. Quiet note only (a breath stop is allowed in need, so it is never an alarm). */
+let ARtxt = null;
+async function waqfSign(w) {
+  if (!ARtxt) { try { ARtxt = await (await fetch('q/arabic.json')).json(); } catch (e) { ARtxt = []; } }
+  const t = ARtxt[w.s - 1] && ARtxt[w.s - 1][w.a - 1]; if (!t) return '';
+  const SG = /[ۖ-ۛؕ]/, ONLY = /^[ۖ-ۛؕ]+$/, tk = [];
+  for (const x of t.split(/\s+/).filter(Boolean)) { if (ONLY.test(x) && tk.length) tk[tk.length - 1] += x; else tk.push(x); }
+  const y = AY.find(z => z.s === w.s && z.a === w.a); if (!y || tk.length !== y.last - y.first + 1) return '';
+  const x = tk[w.w - 1] || ''; return SG.test(x) ? x.replace(/[^ۖ-ۛؕ]/g, '') : '';
+}
+async function waqfCheck(L) {
+  try {
+    if (!hz.on || !hz.ai || L < 0 || !SC[L] || !SC[L + 1]) return; const w = SC[L], n = SC[L + 1]; if (n.ai === w.ai) { /* same ayah */ } else return;
+    const sg = await waqfSign(w); if (sg.indexOf('ۙ') < 0) return;
+    const k = 'w' + L; hz.phSeen = hz.phSeen || {}; if (hz.phSeen[k]) return; hz.phSeen[k] = Date.now();
+    hz.cur.soft.push({ ai: w.ai, idx: L, kind: 'makhraj', n: 0, heard: [], letters: [L3('وقف: یہاں «لا» کا نشان ہے — یہاں رکنا نہیں', 'Waqf: yahan «لا» ka nishan hai — yahan rukna nahin', 'Stop: this word has the «لا» sign — do not stop here')], t: Date.now() - hz.cur.t0, abs: Date.now(), ph: 1 });
+    const e = q(w.loc); if (e) e.classList.add('hk');
+  } catch (e) { console.warn('waqf', e); }
+}
+/* which finding types are reliable enough to shout about (measured on 3 qaris x 3 speeds; the rest are quiet notes) */
+const PH_MAXPER = 0.3;
+function phSure(f) { return !!(window.FahmMU && FahmMU.isSure && FahmMU.isSure(f)); }   /* same rule as the lab test: 0.7% of clean ayat raised a false alarm; 99% of swapped vowels, 82% of swapped letters caught */
 /* AI Ustad: the model hears the vowels too. Same letters but a different zabar/zer/pesh -> a quiet note in the report (never an alarm). */
 function harakatNotes(raw, p0) {
   try {
@@ -1105,7 +1180,7 @@ function hzFlowMistake(ev, keepPos) {
   else if (ev.kind === 'wrong') { b = ev.idx + Math.max(1, (ev.heard || []).length); np = b; }
   else if (ev.kind === 'jump') { const to = ev.to || 0, ta = SC[to] && SC[to].ai; np = (ta != null && ta >= hz.fi && ta <= hz.ti) ? Math.min(hz.tr.lim, to + Math.max(2, (ev.heard || []).length)) : ev.idx; }
   if (!dup) {
-    hz.cur.mist.push({ ai: w.ai, idx: ev.idx, kind: ev.kind, n: ev.n || 0, to: ev.to, heard: ev.heard, t: now - hz.cur.t0, abs: now });
+    hz.cur.mist.push({ ai: w.ai, idx: ev.idx, kind: ev.kind, n: ev.n || 0, to: ev.to, heard: ev.heard, sub: ev.sub, exp: ev.exp, got: ev.got, t: now - hz.cur.t0, abs: now });
     for (let i = a; i < Math.min(b, SC.length); i++) { const e = q(SC[i].loc); if (e) { e.classList.add('bad'); e.classList.remove('ok'); } okSet.delete(SC[i].loc); }
     chime(); hzStatus('wrongF', 'bad'); setTimeout(() => { if (hz.on && !hz.busy) hzStatus('listen'); }, 1200);
   }
@@ -1189,7 +1264,7 @@ function mistCard(ev, tries) {
       c.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; if (b.dataset.m === 'x') c.hidden = true; else if (b.dataset.m === 'p' && c._idx != null) { try { playWordsFrom(c._idx, 1, () => { }); } catch (x) { } } });
     }
     c._idx = ev.idx; const u = A.st().ui, nn = v => u === 'ur' ? ad(v) : v;
-    const kind = ev.kind === 'skip' ? L3('لفظ چھوٹ گیا', 'Lafz chhoot gaya', 'Word skipped') : ev.kind === 'jump' ? L3('کسی اور جگہ چلے گئے', 'Doosri jagah chale gaye', 'Jumped elsewhere') : L3('دوسرا لفظ', 'Alag lafz', 'Different word');
+    const kind = ev.kind === 'ph' ? phLabel(ev.sub) + (phDetail(ev) ? ' — ' + phDetail(ev) : '') : ev.kind === 'skip' ? L3('لفظ چھوٹ گیا', 'Lafz chhoot gaya', 'Word skipped') : ev.kind === 'jump' ? L3('کسی اور جگہ چلے گئے', 'Doosri jagah chale gaye', 'Jumped elsewhere') : L3('دوسرا لفظ', 'Alag lafz', 'Different word');
     const prev = SC[ev.idx - 1], ctx = (prev && prev.ai === w.ai ? prev.t + ' ' : '') + w.t;
     const foot = tries <= 1 ? L3('اس لفظ پر پہلی بار', 'Is lafz par pehli baar', '1st time on this word') : L3('اس لفظ پر ' + nn(tries) + ' بار', 'Is lafz par ' + tries + ' baar', tries + (tries === 2 ? 'nd' : tries === 3 ? 'rd' : 'th') + ' time on this word');
     c.innerHTML = `<div class="rmc-h"><div><b>${esc(ayRef(w.ai))}</b><small>${esc(L3('لفظ', 'Lafz', 'Word'))} ${nn(w.w || ev.idx - AY[w.ai].first + 1)}</small></div><button data-m="x" aria-label="Close">✕</button></div>` +
@@ -1201,7 +1276,7 @@ function mistCard(ev, tries) {
 function mistCardHide() { const c = document.getElementById('rmc'); if (c) c.hidden = true; }
 function hzMistake(ev) {
   busyOn(); recStop(); const w = SC[ev.idx], ai = w.ai, y = AY[ai];
-  { const L = hz.cur.mist[hz.cur.mist.length - 1]; if (!(L && L.ai === ai && Date.now() - L.abs < 2500)) hz.cur.mist.push({ ai, idx: ev.idx, kind: ev.kind, n: ev.n || 0, to: ev.to, heard: ev.heard, t: Date.now() - hz.cur.t0, abs: Date.now() }); else { L.kind = ev.kind; L.abs = Date.now(); } }
+  { const L = hz.cur.mist[hz.cur.mist.length - 1]; if (!(L && L.ai === ai && Date.now() - L.abs < 2500)) hz.cur.mist.push({ ai, idx: ev.idx, kind: ev.kind, n: ev.n || 0, to: ev.to, heard: ev.heard, sub: ev.sub, exp: ev.exp, got: ev.got, t: Date.now() - hz.cur.t0, abs: Date.now() }); else { L.kind = ev.kind; L.abs = Date.now(); } }
   const e = q(w.loc); if (e) { e.classList.add('bad'); e.classList.remove('ok'); } okSet.delete(w.loc);
   hzStatus('wrong', 'bad'); beep3();
   hz.retry = hz.retry || {}; const tries = hz.retry[ev.idx] = (hz.retry[ev.idx] || 0) + 1; mistCard(ev, tries);
@@ -1321,9 +1396,11 @@ async function aiOffer() {
 }
 async function hzStart(fromAi, plan, daur0) {
   await aiOffer();
+  if (window.FahmNotice && FahmNotice.need() && aiReady() && aiWanted()) await new Promise(r => FahmNotice.show(r));
   hz.own = !!hz.ownNext; hz.ownNext = false; hz.ownAi = null;
   stopAudio(); unlockAc(); popClose(); resHide();
   hz.ai = aiReady() && aiWanted();
+  hz.ph = false; hz.phSeen = {}; if (hz.ai && (A.st().hph || 'on') === 'on' && window.FahmMU) { const sx = hz.sess; FahmMU.load().then(() => { if (hz.on || hz.want) hz.ph = true; }).catch(e => { console.warn('FahmMU', e); if (!hz.phWarn) { hz.phWarn = 1; A.toast(L3('حرف بہ حرف جانچ شروع نہیں ہو سکی — باقی AI استاد چل رہا ہے', 'Harf-ba-harf jaanch shuru nahin ho saki — baaki AI Ustad chal raha hai', 'Letter-by-letter check could not start — the rest of AI Ustad works'), 5000); } }); }
   hz.native = nativeOk(); if (!hz.ai && !hz.native && !webOk()) { A.toast(R('noRec'), 4500); return; }
   const st = A.st(); if (!st.v3h) { st.v3h = 1; st.hs = 'n'; st.htick = 'off'; st.hflow = 'flow'; A.save(); } if (!st.hs) st.hs = 'n'; if (!st.hsil) st.hsil = 4; if (!st.hmode) st.hmode = 'look';
   const pl = plan || planDefault(); st.hplan = pl; A.save();
@@ -1417,6 +1494,7 @@ function impact(m, soft) {
       `Ayat badal gayi: ${ayRef(m.ai)} ki jagah ${yb ? ayRef(t.ai) : ''} ki taraf chale gaye. Tarjma (${ayRef(m.ai)}): ${ayTr(ya.s, ya.a)} — aur ${yb ? ayTr(yb.s, yb.a) : ''}. Yeh mutashabih/tarteeb ki galti hai; tarjme ka silsila toot jata hai.`,
       `Ayah changed: went to ${yb ? ayRef(t.ai) : ''} instead of ${ayRef(m.ai)}. Translation (${ayRef(m.ai)}): ${ayTr(ya.s, ya.a)} — vs ${yb ? ayTr(yb.s, yb.a) : ''}. This is a similar-verse/order error and breaks the flow of meaning.`);
   }
+  if (m.kind === 'ph') { const mw = wMean(w); return L3('درست لفظ: ' + ar + ' (' + mw + ')۔ ' + phDetail(m) + '۔ اے آئی نے تلفظ میں فرق سنا؛ اگر شک ہو تو ▶ دبا کر قاری سے سنیں۔', 'Sahi lafz: ' + ar + ' (' + mw + '). ' + phDetail(m) + '. AI ne talaffuz mein farq suna; shak ho to ▶ dabake qari se sunein.', 'Correct word: ' + ar + ' (' + mw + '). ' + phDetail(m) + '. The AI heard a difference in pronunciation; if in doubt press ▶ to hear the qari.'); }
   if (m.kind === 'skip') {
     const k = m.n || 1, ws = skippedWords(m, k), ms = ws.map(wMean).filter(Boolean).join(' · ');
     return L3(`چھوٹے ہوئے الفاظ (${k}): ${ws.map(x => M.w[x.s + ':' + x.a][x.w - 1].replace(/[۝].*/, '')).join(' ')}۔ ترجمے کا یہ حصہ غائب: ${ms}`,
@@ -1427,12 +1505,12 @@ function impact(m, soft) {
     `Sahi lafz: ${ar} (${mean}). Suna gaya: ${heardTxt(m)}${hm ? ' (' + hm + ')' : ''}. ${hm ? `Matlab badal gaya: "${mean}" ki jagah "${hm}".` : 'Is lafz ka tarjma ayat mein zaya/ghalat ho jata hai.'}`,
     `Correct word: ${ar} (${mean}). Heard: ${heardTxt(m)}${hm ? ' (' + hm + ')' : ''}. ${hm ? `Meaning shifts: "${mean}" becomes "${hm}".` : 'The meaning of this word is lost or wrong in the translation.'}`);
 }
-const kindTxt = k => ({ wrong: R('kWrong'), skip: R('kSkip'), jump: R('kJump'), stall: R('atka'), doubt: R('doubt'), makhraj: R('tjDoubt'), harakat: R('hkBad'), extra: R('doubt') }[k] || k);
-const kindCls = k => ({ wrong: 'bad', skip: 'bad', jump: 'bad', stall: 'warn', doubt: 'dbt', extra: 'dbt', makhraj: 'tj', harakat: 'hk' }[k] || '');
+const kindTxt = (k, m) => k === 'ph' ? (m && m.sub ? phLabel(m.sub) : L3('تلفظ', 'Talaffuz', 'Pronunciation')) : ({ wrong: R('kWrong'), skip: R('kSkip'), jump: R('kJump'), stall: R('atka'), doubt: R('doubt'), makhraj: R('tjDoubt'), harakat: R('hkBad'), extra: R('doubt') }[k] || k);
+const kindCls = k => ({ ph: 'bad', wrong: 'bad', skip: 'bad', jump: 'bad', stall: 'warn', doubt: 'dbt', extra: 'dbt', makhraj: 'tj', harakat: 'hk' }[k] || '');
 function section(title, body, cls, icon) { return body ? `<div class="rs ${cls || ''}"><h5>${icon ? '<i>' + icon + '</i>' : ''}${esc(title)}</h5>${body}</div>` : ''; }
 const tmB = m => m.abs ? `<span class="rtm">⏱ ${esc(clk2(m.abs))}${m.t != null ? ' · +' + esc(fmtT(m.t)) : ''}</span>` : '';
 function mistakeList(list) {
-  return list.map(m => { const w = SC[m.idx]; return `<div class="ri"><div class="rih"><b>${esc(ayRef(m.ai))}</b><span class="rk ${kindCls(m.kind)}">${esc(kindTxt(m.kind))}</span>${tmB(m)}</div><div class="rwd ar">${esc(wAr(w.s, w.a, w.w))}</div>${cmpBtns(m)}<small>${esc(impact(m))}</small></div>`; }).join('');
+  return list.map(m => { const w = SC[m.idx]; return `<div class="ri"><div class="rih"><b>${esc(ayRef(m.ai))}</b><span class="rk ${kindCls(m.kind)}">${esc(kindTxt(m.kind, m))}</span>${tmB(m)}</div><div class="rwd ar">${esc(wAr(w.s, w.a, w.w))}</div>${cmpBtns(m)}<small>${esc(impact(m))}</small></div>`; }).join('');
 }
 /* hero: ring + chips */
 function hero(title, pct, sub, chips) {
@@ -1484,7 +1562,7 @@ function finalHtml(all, meta) {
   const everClean = []; for (let i = meta.fi; i <= meta.ti; i++) if (!cnt[i] && !st[i]) everClean.push(i);
   const tot = all.reduce((a, d) => a + dStats(d).cleanPct, 0), avg = Math.round(tot / all.length);
   const allMist = all.flatMap(d => d.mist.map(m => Object.assign({ daur: d.n }, m)));
-  const imp = allMist.map(m => `<div class="ri"><div class="rih"><b>${esc(R('daur'))} ${nu(m.daur)} · ${esc(ayRef(m.ai))}</b><span class="rk ${kindCls(m.kind)}">${esc(kindTxt(m.kind))}</span>${tmB(m)}</div><div class="rwd ar">${esc(wAr(SC[m.idx].s, SC[m.idx].a, SC[m.idx].w))}</div>${cmpBtns(m)}<small>${esc(impact(m))}</small></div>`).join('');
+  const imp = allMist.map(m => `<div class="ri"><div class="rih"><b>${esc(R('daur'))} ${nu(m.daur)} · ${esc(ayRef(m.ai))}</b><span class="rk ${kindCls(m.kind)}">${esc(kindTxt(m.kind, m))}</span>${tmB(m)}</div><div class="rwd ar">${esc(wAr(SC[m.idx].s, SC[m.idx].a, SC[m.idx].w))}</div>${cmpBtns(m)}<small>${esc(impact(m))}</small></div>`).join('');
   const trend = all.length > 1 ? (() => { const a = dStats(all[0]).cleanPct, b = dStats(all[all.length - 1]).cleanPct; return `<p class="pn rtr">${esc(R('trend'))}: ${nu(a)}% → ${nu(b)}% ${b >= a ? '📈' : '📉'}</p>`; })() : '';
   const nS = all.reduce((a, d) => a + d.stalls.length, 0), nD = all.reduce((a, d) => a + d.soft.filter(x => x.kind !== 'makhraj').length, 0), nT = all.reduce((a, d) => a + d.soft.filter(x => x.kind === 'makhraj').length, 0), tm = all.reduce((a, d) => a + (d.t1 - d.t0), 0);
   const tjAll = all.flatMap(d => d.soft.filter(x => x.kind === 'makhraj').map(m => Object.assign({ daur: d.n }, m))).map(m => `<div class="ri"><div class="rih"><b>${esc(R('daur'))} ${nu(m.daur)} · ${esc(ayRef(m.ai))}</b>${tmB(m)}</div><div class="rwd ar">${esc(wAr(SC[m.idx].s, SC[m.idx].a, SC[m.idx].w))}</div><small class="hd">← ${esc(heardTxt(m))}${m.letters ? ' (' + esc(m.letters.join(' ، ')) + ')' : ''}</small>${cmpBtns(m)}</div>`).join('');
@@ -1675,6 +1753,7 @@ function popHafiz() {
   const st = A.st(); const sw = (k, v, t, on) => `<button class="po sm ${on ? 'on' : ''}" data-hk="${k}" data-hv="${v}">${esc(t)}</button>`;
   $('#rpop').innerHTML = `<h4>${esc(R('hafiz'))}</h4><div class="pr"><span>${esc(R('sens'))}</span>${sw('hs', 'h', R('sH'), (st.hs || 'h') === 'h')}${sw('hs', 'n', R('sN'), st.hs === 'n')}${sw('hs', 's', R('sS'), st.hs === 's')}</div>` +
     `<div class="pr"><span>${esc(L3('سننے والا', 'Sunne wala', 'Listener'))}</span>${sw('heng', 'ai', '🎓 ' + L3('AI استاد (فون میں)', 'AI Ustad (phone mein)', 'AI Ustad (on phone)') + (window.FahmASR && FahmASR.state() === 'ready' ? ' ✓' : ''), (st.heng || 'ai') === 'ai')}${sw('heng', 'g', L3('گوگل', 'Google', 'Google'), st.heng === 'g')}</div>` +
+    `<div class="pr"><span>${esc(L3('حرف بہ حرف جانچ', 'Harf-ba-harf jaanch', 'Letter-by-letter check'))}</span>${sw('hph', 'on', R('on'), (st.hph || 'on') === 'on')}${sw('hph', 'off', R('off'), st.hph === 'off')}</div><p class="pn">${esc(L3('حرکت، حرف/مخرج، مد اور شد کی غلطی لفظ پر نشان لگتی ہے۔ ماڈل غلطی کر سکتا ہے۔', 'Harkat, harf/makhraj, madd aur shadda ki galti lafz par nishan hoti hai. Model galti kar sakta hai.', 'Marks wrong vowels, letters/makhraj, madd and shadda on the word. The model can make mistakes.'))} <a href="#" style="color:#e2b64d;font-weight:700;text-decoration:underline" onclick="window.FahmNotice&&FahmNotice.show();return false">ⓘ ${esc(L3('اہم اطلاع', 'Zaroori ittela', 'Notice'))}</a></p>` +
     `<div class="pr"><span>${esc(R('sil'))}</span>${[3.5, 4, 5].map(v => sw('hsil', v, v + ' ' + R('sec'), (st.hsil || 4) === v)).join('')}</div>` +
     `<div class="pr"><span></span>${sw('hmode', 'look', R('look'), (st.hmode || 'look') === 'look')}${sw('hmode', 'mem', R('mem'), st.hmode === 'mem')}</div>` +
     `<div class="pr"><span>${esc(R('flowL'))}</span>${sw('hflow', 'flow', R('flowOn'), (st.hflow || 'flow') === 'flow')}${sw('hflow', 'ustad', R('flowOff'), st.hflow === 'ustad')}</div>` +
@@ -1927,7 +2006,7 @@ window.FahmReader = {
   gotoSurah: s => { if (!open) return; stopAudio(); if (hz.on) hzStop(); const w = SC.find(x => x.s === s); if (w) { goPage(LP[w.loc]); } },
   back: () => { if (!$('#rpop').hidden) { popClose(); return true; } close(); return true; },
   /* test hooks */
-  _RS: () => RS, _rep: d => showDaurReport(d || hz.cur), _hz: () => hz, _stats: () => popHist(), _plan: () => hz.plan, _sc: () => SC, _heard: onHeard, _page: () => pi, _show: n => { pi = n; renderPage(false); }, _n: () => PG.length
+  _RS: () => RS, _rep: d => showDaurReport(d || hz.cur), _hz: () => hz, _stats: () => popHist(), _plan: () => hz.plan, _sc: () => SC, _heard: onHeard, _phCheck: phCheck, _waqf: waqfCheck, _page: () => pi, _show: n => { pi = n; renderPage(false); }, _n: () => PG.length
 };
 })();
 
