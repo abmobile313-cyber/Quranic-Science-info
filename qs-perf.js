@@ -21,11 +21,46 @@
       "@keyframes aiorb{50%{transform:scale(1.08);filter:brightness(1.3)}}" +
       "@keyframes qsAppGlow{50%{filter:brightness(1.22) saturate(1.2)}}" +
       "@keyframes pulseDot{50%{opacity:.45}}" +
-      "@media (prefers-reduced-motion:reduce){.dotring,.disc:before{animation:none!important}}";
+      /* Learn page quick-pick buttons: the light sweep moves with transform (GPU) instead of background-position (CPU) */
+      ".qcx-g button{background-image:linear-gradient(160deg,rgba(201,154,69,.24),rgba(122,20,36,.16))!important;background-size:100% 100%!important;position:relative;overflow:hidden}" +
+      ".qcx-g button:nth-child(n){animation:qcxIn .5s cubic-bezier(.2,.9,.3,1.2) both!important}" +
+      ".qcx-g button:after{content:'';position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;background:linear-gradient(110deg,transparent,rgba(255,255,255,.4),transparent);" +
+      "transform:translateX(-130%);animation:qcxSweep 4.5s 1s infinite;will-change:transform}" +
+      ".qcx-g button:nth-child(3n+2):after{animation-delay:2.4s}.qcx-g button:nth-child(3n):after{animation-delay:3.6s}" +
+      "@keyframes qcxSweep{0%,70%{transform:translateX(-130%)}100%{transform:translateX(330%)}}" +
+      ".qcx-in{animation:none!important;box-shadow:0 0 0 3px rgba(201,154,69,.2)}" +
+      "@media (prefers-reduced-motion:reduce){.dotring,.disc:before,.qcx-g button:after{animation:none!important}}";
     var st = document.createElement("style");
     st.id = "qs-perf-css";
     st.textContent = css;
     document.head.appendChild(st);
+  } catch (e) {}
+
+  /* the video-reference slider holds ~28 tall cards (half of the page's DOM). Only the cards near the screen are
+     rendered; the others are skipped by the browser. The row height is measured first, so nothing ever jumps. */
+  try {
+    var cvCss = document.createElement("style");
+    cvCss.textContent =
+      "#refT .card{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}" +
+      "#refT.cv .card{content-visibility:auto;contain-intrinsic-size:auto 340px auto var(--cvh,1100px)}";
+    document.head.appendChild(cvCss);
+    var cvT = 0, cvW = 0;
+    var cvSet = function () {
+      var t = document.getElementById("refT");
+      if (!t) return;
+      var cards = t.querySelectorAll(".card");
+      if (cards.length < 6) return;
+      if (t.classList.contains("cv") && cvW === innerWidth) return;
+      cvW = innerWidth;
+      t.classList.remove("cv");
+      var h = 0;
+      for (var i = 0; i < cards.length; i++) h = Math.max(h, cards[i].offsetHeight);
+      if (h > 300) { t.style.setProperty("--cvh", h + "px"); t.classList.add("cv"); }
+    };
+    var cvLater = function () { clearTimeout(cvT); cvT = setTimeout(cvSet, 400); };
+    [900, 2500, 6000].forEach(function (ms) { setTimeout(cvSet, ms); });
+    addEventListener("resize", cvLater);
+    addEventListener("orientationchange", cvLater);
   } catch (e) {}
 
   if (!window.IntersectionObserver || !document.getAnimations) return;
