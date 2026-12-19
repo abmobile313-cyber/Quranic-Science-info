@@ -36,6 +36,15 @@
     document.head.appendChild(st);
   } catch (e) {}
 
+  /* pictures that are already on the first screen must never wait for lazy-loading */
+  try {
+    var vh = innerHeight * 1.25;
+    document.querySelectorAll('img[loading="lazy"]').forEach(function (im) {
+      var r = im.getBoundingClientRect();
+      if (r.width > 0 && r.top < vh && r.bottom > -40) { im.loading = "eager"; im.fetchPriority = "high"; }
+    });
+  } catch (e) {}
+
   /* the video-reference slider holds ~28 tall cards (half of the page's DOM). Only the cards near the screen are
      rendered; the others are skipped by the browser. The row height is measured first, so nothing ever jumps. */
   try {
