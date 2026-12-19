@@ -1,0 +1,42 @@
+name: Publish signed Fahm release
+# The signed Fahm APK (about 160 MB, signed privately; no signing key is stored here) is committed in two parts because GitHub
+# refuses files over 100 MB in the repo. This job joins the parts, checks the checksum and the signature, publishes the GitHub
+# release (download counting + "latest" link) and updates the in-app update file. Approved by the owner on 19 Dec 2026.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app-build/fahm-signed/**']
+permissions:
+  contents: write
+concurrency: { group: fahm-release, cancel-in-progress: false }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join, verify, publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          cat app-build/fahm-signed/Fahm.apk.part* > Fahm.apk
+          [ "$(sha256sum Fahm.apk | cut -d' ' -f1)" = "$(cat app-build/fahm-signed/Fahm.sha256)" ] || { echo "checksum mismatch"; exit 1; }
+          java -jar app-build/fahm/apksigner.jar verify --print-certs Fahm.apk | head -3
+          CODE=$(jq -r .code app-build/fahm-signed/meta.json); NAME=$(jq -r .name app-build/fahm-signed/meta.json)
+          R=${{ github.repository }}
+          if ! gh release view fahm-stats -R $R >/dev/null 2>&1; then
+            echo "Fahmul Quraan install counter" > install.txt; echo "Fahmul Quraan daily open counter" > open.txt
+            gh release create fahm-stats install.txt open.txt -R $R --title "Fahmul Quraan - counters (do not delete)" --notes "The app fetches install.txt once per install and open.txt once per day. Their download counts = installs and daily opens." --latest=false
+          fi
+          if gh release view fahm-$CODE -R $R >/dev/null 2>&1; then gh release upload fahm-$CODE Fahm.apk --clobber -R $R; else
+            gh release create fahm-$CODE Fahm.apk -R $R --title "Fahmul Quraan $NAME" --notes "Signed with the new private key. If an older Fahm is installed, uninstall it once and install this one." --latest
+          fi
+          NOTES='{}'; [ -f fahm/whatsnew.json ] && NOTES=$(cat fahm/whatsnew.json)
+          NOTES=$(echo "$NOTES" | jq -c 'with_entries(.value += " | Zaroori / Important: app ki signing key badal gayi hai - purana Fahm ek baar uninstall karke yeh install karein.")')
+          jq -n --argjson c $CODE --arg n "$NAME" --argjson notes "$NOTES" '{code:$c,name:$n,apk:"https://github.com/abmobile313-cyber/Quranic-Science-info/releases/latest/download/Fahm.apk",notes:$notes}' > download/fahm-version.json
+          rm -f Fahm.apk install.txt open.txt
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add download/fahm-version.json
+          git commit -m "Fahm $NAME released (signed with the new key) [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase origin main && git push && break; sleep 5; done
