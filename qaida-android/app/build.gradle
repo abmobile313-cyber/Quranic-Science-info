@@ -11,17 +11,8 @@ android {
         buildConfigField 'boolean', 'PLAY', (System.getenv('PLAY_BUILD') == '1').toString()
     }
     buildFeatures { buildConfig true }
-    signingConfigs {
-        shared {
-            // Fixed sideload key so every new build installs over the old one.
-            storeFile file('qaida.keystore')
-            storePassword 'fahmapp'
-            keyAlias 'fahm'
-            keyPassword 'fahmapp'
-        }
-    }
     buildTypes {
-        release { minifyEnabled false; signingConfig System.getenv('PLAY_BUILD') == '1' ? null : signingConfigs.shared }
+        release { minifyEnabled false }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

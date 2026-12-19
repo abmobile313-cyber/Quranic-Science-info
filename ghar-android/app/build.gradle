@@ -9,15 +9,6 @@ android {
         versionCode Integer.parseInt(System.getenv('GHAR_VERSION_CODE') ?: '1')
         versionName System.getenv('GHAR_VERSION_NAME') ?: '1.0'
     }
-    signingConfigs {
-        shared {
-            // Fixed key so every new build installs over the old one.
-            storeFile file('ghar.keystore')
-            storePassword 'gharsaathi'
-            keyAlias 'ghar'
-            keyPassword 'gharsaathi'
-        }
-    }
-    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.shared } }
+    buildTypes { release { minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

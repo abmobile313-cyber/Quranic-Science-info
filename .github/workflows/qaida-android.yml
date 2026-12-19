@@ -36,28 +36,16 @@ jobs:
           QAIDA_VERSION_NAME: 1.0.${{ github.run_number }}
           PLAY_BUILD: '1'
         run: gradle bundleRelease --no-daemon --stacktrace && cp app/build/outputs/bundle/release/app-release.aab ../NooraniQaida-play-unsigned.aab
-      - uses: actions/upload-artifact@v4
-        with: { name: Qaida-apk, path: qaida-android/app/build/outputs/apk/release/app-release.apk }
-      - name: Publish APK to download/
+      - name: Save the unsigned APK and the signing tool (signed privately, never in CI)
         run: |
-          N=${{ github.run_number }}
-          mkdir -p download
-          cp qaida-android/app/build/outputs/apk/release/app-release.apk download/NooraniQaida.apk
+          mkdir -p app-build/qaida
+          cp qaida-android/app/build/outputs/apk/release/app-release-unsigned.apk app-build/qaida/NooraniQaida-unsigned.apk
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          cp "$ANDROID_HOME/build-tools/$BT/lib/apksigner.jar" app-build/qaida/apksigner.jar
+          [ -f qaida-android/app/build/outputs/bundle/release/app-release.aab ] && cp qaida-android/app/build/outputs/bundle/release/app-release.aab app-build/qaida/NooraniQaida-play-unsigned.aab || true
+          printf '{"app":"qaida","run":%s,"version":"1.0.%s","built":"%s"}\n' "${{ github.run_number }}" "${{ github.run_number }}" "$(date -u +%FT%TZ)" > app-build/qaida/build.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          NOTES='{}'; [ -f qaida/whatsnew.json ] && NOTES=$(cat qaida/whatsnew.json)
-          jq -n --argjson c $N --argjson n "$NOTES" '{code:$c,name:("1.0."+($c|tostring)),apk:("https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-"+($c|tostring)+"/NooraniQaida.apk"),notes:$n}' > download/qaida-version.json
-          git add download/NooraniQaida.apk download/qaida-version.json
-          git commit -m "Noorani Qaida Android app build $N [skip ci]" || exit 0
+          git add app-build/qaida
+          git commit -m "NooraniQaida Android build ${{ github.run_number }} (unsigned) [skip ci]" || exit 0
           for i in 1 2 3; do git pull --rebase origin main && git push && break; sleep 5; done
-      - name: Publish GitHub release (download counting) + counters
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          R=${{ github.repository }}; N=${{ github.run_number }}
-          if ! gh release view qaida-stats -R $R >/dev/null 2>&1; then
-            echo "Noorani Qaida install counter" > install.txt; echo "Noorani Qaida daily open counter" > open.txt
-            gh release create qaida-stats install.txt open.txt -R $R --title "Noorani Qaida - counters (do not delete)" --notes "The app fetches install.txt once per install and open.txt once per day." --latest=false
-          fi
-          NOTE=$(jq -r '.ru // "Naya version"' qaida/whatsnew.json 2>/dev/null || echo "Naya version")
-          gh release create qaida-$N download/NooraniQaida.apk NooraniQaida-play-unsigned.aab -R $R --title "Noorani Qaida 1.0.$N" --notes "$NOTE" --latest=false

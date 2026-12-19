@@ -24,14 +24,16 @@ jobs:
           GHAR_VERSION_CODE: ${{ github.run_number }}
           GHAR_VERSION_NAME: 1.0.${{ github.run_number }}
         run: gradle assembleRelease --no-daemon --stacktrace
-      - uses: actions/upload-artifact@v4
-        with: { name: GharSaathi-apk, path: ghar-android/app/build/outputs/apk/release/app-release.apk }
-      - name: Publish APK to download/
+      - name: Save the unsigned APK and the signing tool (signed privately, never in CI)
         run: |
-          mkdir -p download
-          cp ghar-android/app/build/outputs/apk/release/app-release.apk download/GharSaathi.apk
+          mkdir -p app-build/ghar
+          cp ghar-android/app/build/outputs/apk/release/app-release-unsigned.apk app-build/ghar/GharSaathi-unsigned.apk
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          cp "$ANDROID_HOME/build-tools/$BT/lib/apksigner.jar" app-build/ghar/apksigner.jar
+          [ -f ghar-android/app/build/outputs/bundle/release/app-release.aab ] && cp ghar-android/app/build/outputs/bundle/release/app-release.aab app-build/ghar/GharSaathi-play-unsigned.aab || true
+          printf '{"app":"ghar","run":%s,"version":"1.0.%s","built":"%s"}\n' "${{ github.run_number }}" "${{ github.run_number }}" "$(date -u +%FT%TZ)" > app-build/ghar/build.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add download/GharSaathi.apk
-          git commit -m "Ghar Saathi Android app build ${{ github.run_number }} [skip ci]" || exit 0
+          git add app-build/ghar
+          git commit -m "GharSaathi Android build ${{ github.run_number }} (unsigned) [skip ci]" || exit 0
           for i in 1 2 3; do git pull --rebase origin main && git push && break; sleep 5; done
