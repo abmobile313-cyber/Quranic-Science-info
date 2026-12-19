@@ -340,6 +340,15 @@ export async function handlePayment(env, evt, fs, fetchImpl = fetch) {
   if (info.phone) { const all = await fs.query("users", [["phoneLast10", "EQUAL", last10(info.phone)]], 5); user = all[0] || null; }
   if (!user && info.email) { const all = await fs.query("users", [["email", "EQUAL", info.email]], 5); user = all[0] || null; }
   const rec = { id: info.id, amount: info.amount, currency: info.currency, email: info.email, phone: info.phone, link: info.linkUrl || info.linkId || info.pageId, page: info.pageId, desc: info.desc.slice(0, 120), event: evt.event || "", course, uid: user ? user.id : "", ts: Date.now() };
+  /* coupon payment: only accepted when it matches the quote this worker saved (student, course, code, exact amount) */
+  let cpnV = null;
+  if (info.notes.cpn) {
+    cpnV = await cpnCheck(env, fs, info);
+    if (!cpnV.ok) { await fs.merge(`payments/${info.id}`, Object.assign(rec, { status: "needs-owner", reason: "coupon: " + cpnV.why }));
+      await ownerAlert(env, fs, { kind: "needs", title: "⚠️ Coupon payment needs you", body: `${info.currency} ${info.amount} – ${cpnV.why} (${info.email || info.phone || info.id}). Nothing was opened. Check in Razorpay and refund or approve.` }, Date.now(), fetchImpl).catch(() => {});
+      return { pending: rec }; }
+    course = cpnV.course; user = cpnV.user; rec.course = course; rec.uid = user.id; rec.coupon = cpnV.code;
+  }
   /* same price for several courses (₹5,999 / $75): take the course this student tapped "Enroll" on in the last 2 days */
   if (!course && user && user.lastEnroll && user.lastEnroll.course && Date.now() - (user.lastEnroll.ts || 0) < 2 * 864e5) {
     const cands = AMOUNTS_MULTI[`${info.currency}:${Math.round(info.amount)}`] || [];
@@ -359,6 +368,7 @@ export async function handlePayment(env, evt, fs, fetchImpl = fetch) {
   const inc = COMBOS[course] || [], acc = { [course]: true }, pd = { [course]: Date.now() }; inc.forEach(k => { acc[k] = true; pd[k] = Date.now(); });
   await fs.merge(`users/${user.id}`, { access: acc, paid: pd, paidNotified: { [course]: Date.now() } });
   await fs.merge(`payments/${info.id}`, Object.assign(rec, { status: "applied" }));
+  if (cpnV) await cpnRedeem(fs, cpnV, info).catch(() => {});
   try { const ip = await fs.get(`installments/${user.id}__${course}`); if (ip && ip.status !== "complete") { await fs.merge(`installments/${ip.id}`, { status: "complete", paidInFull: info.id }); const oth = (await fs.query("installments", [["uid", "EQUAL", user.id]], 20)).some(r => r.id !== ip.id && r.status !== "complete" && r.status !== "new"); await fs.merge(`users/${user.id}`, { instOpen: oth }); } } catch (e) {}
   /* close the student's own "I have paid" requests for this course */
   for (const a of await fs.query("activities", [["uid", "EQUAL", user.id]], 50))
@@ -1867,6 +1877,7 @@ export async function instRoute(req, env, url, fetchImpl = fetch) {
     const user = Object.assign({ id: me.uid }, (await fs.get(`users/${me.uid}`)) || {});
     if (p === "/inst/mine") { const rows = await fs.query("installments", [["uid", "EQUAL", me.uid]], 20); return out({ plans: rows.map(r => instView(r)) }); }
     if (p === "/inst/start" && req.method === "POST") {
+      if (!user.phoneVerified) return out({ error: "Please verify your WhatsApp number first (it takes one minute).", need: "phone" }, 403);
       const course = slug(body.course), cur = String(body.cur || "INR").toUpperCase(), pl = instPlan(course, cur, cfg);
       if (!pl) return out({ error: "Instalments are not available for this course." }, 400);
       const id = instId(me.uid, course); let rec = await fs.get(`installments/${id}`);
@@ -2013,6 +2024,190 @@ export async function aiRoute(req, env, url) {
   } catch (e) { return out({ error: String(e.message || e).slice(0, 200) }, 500); }
 }
 
+/* ---------- LOGIN SECURITY + COUPONS · added 19 Dec 2026 ----------
+   /auth/email/send    {email}          6-digit code to the email (free, our Gmail). No login needed.
+   /auth/email/verify  {email, code}    right code → a Firebase custom token (the website signs the person in with it).
+                                        If that email already has an account (Google etc.) the SAME account is opened.
+   /auth/phone/start   {phone}  (login) the person must prove the number is theirs: a code is made and the website opens
+                                        WhatsApp with "VERIFY <code>" to our number (free: they message us first).
+   /auth/phone/status           (login) { verified }
+   WhatsApp webhook → phoneVerifyFromWA(): the code must come from the SAME number that was typed. Only then the worker
+                                        writes users.phoneVerified / pvNum (worker-only fields, protected by the Firestore rules).
+   /coupon/quote {code, course, cur} (login + verified number) → price after the coupon + Razorpay Checkout settings.
+   /coupon/save, /coupon/list   owner only.
+   Coupon payment: the signed webhook accepts it ONLY if it matches the quote the worker saved (same student, course,
+   code, exact amount) and the code was not used before by this verified mobile number. */
+const sha256hex = async s => hex(await crypto.subtle.digest("SHA-256", enc.encode(String(s))));
+const saKey = async sa => crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), c => c.charCodeAt(0)), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+async function signJWT(sa, claim) {
+  const h = b64urlStr(JSON.stringify({ alg: "RS256", typ: "JWT" })), c = b64urlStr(JSON.stringify(claim));
+  return h + "." + c + "." + b64url(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", await saKey(sa), enc.encode(h + "." + c)));
+}
+/* a sign-in ticket for the website (Firebase "custom token"), signed with the project's own service account */
+export async function customToken(sa, uid) {
+  const now = Math.floor(Date.now() / 1000);
+  return signJWT(sa, { iss: sa.client_email, sub: sa.client_email, aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit", iat: now, exp: now + 3000, uid });
+}
+/* the real Firebase account of an email (so an email-code login opens the SAME account the person made with Google) */
+async function uidByEmail(sa, email, fetchImpl = fetch) {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = await signJWT(sa, { iss: sa.client_email, scope: "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/identitytoolkit", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3000 });
+    const t = await (await fetchImpl("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=" + jwt })).json();
+    if (!t.access_token) return { err: "token" };
+    const r = await fetchImpl(`https://identitytoolkit.googleapis.com/v1/projects/${sa.project_id}/accounts:lookup`, { method: "POST", headers: { authorization: "Bearer " + t.access_token, "content-type": "application/json" }, body: JSON.stringify({ email: [email] }) });
+    const j = await r.json(); if (!r.ok) return { err: "lookup" };
+    const u = (j.users || [])[0]; return u ? { uid: u.localId } : { uid: "" };
+  } catch (e) { return { err: "x" }; }
+}
+const OTP_LANG = { en: "Your Quranic Science code", ur: "آپ کا قرآنک سائنس کوڈ", hi: "आपका Quranic Science कोड" };
+async function sendOtpMail(env, to, code) {
+  const user = String(env.GMAIL_USER || "quranicscience01@gmail.com").trim(), pass = String(env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "");
+  if (!pass) return { ok: false, error: "no-mail" };
+  const text = `Assalamu Alaikum!\n\nYour Quranic Science code is ${code}\nIt works for 10 minutes. Do not share it with anyone.\n\nIf you did not ask for this, ignore this email.\n\n— Quranic Science · quranicscience.info`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f6efe6;font-family:Arial,Helvetica,sans-serif;color:#2a1a12"><div style="max-width:480px;margin:0 auto;padding:24px 16px"><div style="background:#5a0f1d;color:#f3d48a;border-radius:16px 16px 0 0;padding:18px 22px;font-size:18px;font-weight:bold">Quranic Science</div><div style="background:#fff;border-radius:0 0 16px 16px;padding:24px 22px;border:1px solid #ead9c3;border-top:0"><p style="margin:0 0 6px;font-size:15px">Assalamu Alaikum! Your login code:</p><p style="margin:14px 0;font-size:36px;letter-spacing:10px;font-weight:bold;color:#5a0f1d">${escH(code)}</p><p style="margin:0 0 6px;font-size:14px;line-height:1.6">It works for 10 minutes. Please do not share it with anyone.</p><p style="margin:0;font-size:12px;color:#7a6a5a">If you did not ask for this, just ignore this email.</p></div></div></body></html>`;
+  try { return await smtpSend(user, pass, "Quranic Science", "quranicscience.info", to, `${code} is your Quranic Science code`, text, html); } catch (e) { return { ok: false, error: String(e.message || e).slice(0, 120) }; }
+}
+const PV_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const pvCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => PV_CHARS[b % PV_CHARS.length]).join("");
+const PV_MSG = {
+  bad: "❌ Yeh code sahi nahi hai ya purana ho gaya hai. Website par \"WhatsApp number verify\" mein naya code lein.\n❌ This code is not valid or has expired. Please get a new code on the website.",
+  used: "ℹ️ Yeh code pehle hi use ho chuka hai. Website par wapas jayein.\nℹ️ This code was already used. Please go back to the website.",
+  diff: "❌ Yeh message us number se nahi aaya jo aapne website par likha tha. Wahi WhatsApp number istemal karein, ya website par sahi number likh kar naya code lein.\n❌ This message did not come from the number you typed on the website. Use that same WhatsApp number, or type the right number on the website and get a new code.",
+  ok: "✅ Aapka number verify ho gaya! Ab website par wapas jayein, aapka account khul jayega.\n✅ Your number is verified! Go back to the website to continue."
+};
+/* called by the WhatsApp webhook for every incoming text; returns the reply, or "" when the message is not a verify message */
+export async function phoneVerifyFromWA(fs, from, text, now = Date.now()) {
+  const m = /^\s*verify[\s:_-]*([a-z0-9]{6})\s*$/i.exec(String(text || "")); if (!m) return "";
+  const code = m[1].toUpperCase(), rec = await fs.get(`pverify/${code}`);
+  if (!rec || !rec.uid || now > (rec.exp || 0)) return PV_MSG.bad;
+  if (rec.used) return PV_MSG.used;
+  if (last10(from) !== rec.l10 || last10(from).length < 10) return PV_MSG.diff;
+  await fs.merge(`users/${rec.uid}`, { phone: "+" + rec.num, phoneLast10: rec.l10, phoneVerified: true, pvNum: rec.l10, phoneVerifiedAt: now, waPhone: digits(from), waOk: now });
+  await fs.merge(`pverify/${code}`, { used: true, usedAt: now });
+  return PV_MSG.ok;
+}
+
+/* ---- coupons ---- */
+const CPN_PRICE = { "all-in-one-creator-course": [13999, 175], "tajweed-arabic-combo": [5999, 75], "video-editing-course": [5989, 74], "content-creation-zero-to-pro": [5979, 76], "tajweed-class": [2100, 26], "arabic-speaking-class": [6000, 73], "ai-masterclass": [1499, 19] };
+const CPN_END = Date.parse("2026-12-31T23:59:59+05:30");
+/* the code from the "extra 30% off" video; the owner can change or add codes (collection coupons) from /coupon/save */
+const CPN_DEFAULT = { QS30: { percent: 30, until: CPN_END, active: true, note: "Extra 30% off" } };
+export function cpnBase(course, cur, now = Date.now(), cfg = {}) {
+  const ov = (cfg.price || {})[course]; let p = ov || CPN_PRICE[course];
+  if (!ov && course === "ai-film-ads-video-editing") p = now <= CPN_END ? [6999, 84] : [11665, 140];
+  if (!ov && course === "aio-ai-film-combo") p = now <= CPN_END ? [19598, 242] : null;
+  if (!p || !["INR", "USD"].includes(cur)) return 0; return cur === "USD" ? p[1] : p[0];
+}
+const cpnClean = c => String(c || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+export async function cpnGet(fs, code) { const st = (await fs.get(`coupons/${code}`)) || null; if (!st && !CPN_DEFAULT[code]) return null; return Object.assign({ code }, CPN_DEFAULT[code] || {}, st || {}); }
+export function cpnPrice(base, percent) { return Math.max(1, Math.round(base * (100 - percent) / 100)); }
+export async function cpnCheck(env, fs, info) {
+  const n = info.notes || {}, uid = String(n.uid || "").slice(0, 80), course = slug(n.course), code = cpnClean(n.cpn), now = Date.now();
+  const q = uid && course ? await fs.get(`cpnQuote/${uid}__${course}`) : null, u = uid ? await fs.get(`users/${uid}`) : null, user = u ? Object.assign({ id: uid }, u) : null, l10 = user ? String(user.pvNum || "") : "";
+  let why = "";
+  if (!q) why = "no coupon quote found";
+  else if (q.code !== code) why = "coupon code differs from the quote";
+  else if (Math.round(info.amount) !== q.amount || info.currency !== q.cur) why = `paid ${info.currency} ${info.amount}, quote was ${q.cur} ${q.amount}`;
+  else if (now - (q.ts || 0) > 3 * 3600e3) why = "quote is older than 3 hours";
+  else if (!user) why = "student not found";
+  else if (!user.phoneVerified || l10.length < 10) why = "mobile number not verified";
+  else {
+    const used = await fs.get(`couponUse/${code}__${l10}`), cd = await cpnGet(fs, code);
+    if (used && used.payId && used.payId !== info.id) why = "this mobile number already used the coupon";
+    else if (cd && cd.maxUses > 0 && (cd.used || 0) >= cd.maxUses && !(used && used.payId === info.id)) why = "coupon limit reached";
+  }
+  return why ? { ok: false, why } : { ok: true, code, course, user, l10, q };
+}
+export async function cpnRedeem(fs, cv, info) {
+  await fs.merge(`couponUse/${cv.code}__${cv.l10}`, { payId: info.id, uid: cv.user.id, course: cv.course, amount: info.amount, cur: info.currency, ts: Date.now() });
+  const cd = (await fs.get(`coupons/${cv.code}`)) || {}; await fs.merge(`coupons/${cv.code}`, { used: (cd.used || 0) + 1 });
+}
+export async function authRoute(req, env, url, fetchImpl = fetch, fsIn = null) {
+  const cors = { "access-control-allow-origin": corsO(req), "vary": "origin", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json", "cache-control": "no-store" };
+  const out = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: cors });
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  const fs = fsIn || makeFS(env, fetchImpl), p = url.pathname, now = Date.now();
+  try {
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {}, ip = req.headers.get("cf-connecting-ip") || "x";
+    /* ---- email code ---- */
+    if (p === "/auth/email/send" && req.method === "POST") {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (email.length > 120 || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) return out({ error: "Please type a correct email address.", reason: "email" }, 400);
+      const key = (await sha256hex(email)).slice(0, 40);
+      if (!(await rateOK(fs, "eo_" + key, 5, 3600e3)) || !(await rateOK(fs, "eoip_" + ip, 25, 3600e3))) return out({ error: "Too many tries. Please wait a while and try again.", reason: "rate" }, 429);
+      const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      await fs.merge(`otp/e_${key}`, { h: await sha256hex(code + "|" + email), exp: now + 10 * 60e3, tries: 0, used: false, ts: now });
+      const r = await sendOtpMail(env, email, code);
+      if (!r.ok) return out({ error: "We could not send the email right now. Please try again in a minute.", reason: "mail" }, 502);
+      return out({ ok: true, ttl: 600 });
+    }
+    if (p === "/auth/email/verify" && req.method === "POST") {
+      const email = String(body.email || "").trim().toLowerCase(), code = String(body.code || "").replace(/\D/g, "").slice(0, 6);
+      const key = (await sha256hex(email)).slice(0, 40), rec = await fs.get(`otp/e_${key}`);
+      if (!rec || rec.used || now > (rec.exp || 0)) return out({ error: "This code has expired. Please ask for a new one.", reason: "expired" }, 400);
+      if ((rec.tries || 0) >= 5) return out({ error: "Too many wrong tries. Please ask for a new code.", reason: "tries" }, 429);
+      if (code.length !== 6 || (await sha256hex(code + "|" + email)) !== rec.h) { await fs.merge(`otp/e_${key}`, { tries: (rec.tries || 0) + 1 }); return out({ error: "Wrong code. Please check and try again.", reason: "wrong" }, 400); }
+      await fs.merge(`otp/e_${key}`, { used: true, exp: 0 });
+      const sa = typeof env.FIREBASE_SA === "string" ? JSON.parse(env.FIREBASE_SA) : env.FIREBASE_SA;
+      let uid = "", isNew = false; const lk = await uidByEmail(sa, email, fetchImpl);
+      if (lk.uid) uid = lk.uid;
+      else if (lk.err) { const rows = await fs.query("users", [["email", "EQUAL", email]], 3); if (rows.length === 1) uid = rows[0].id; }
+      if (!uid) { uid = "e" + key.slice(0, 27); isNew = true; }
+      const ex = await fs.get(`users/${uid}`); if (!ex) isNew = true;
+      await fs.merge(`users/${uid}`, Object.assign({ email, emailLogin: now }, ex ? {} : { createdAt: now, provider: "emailcode" }));
+      return out({ ok: true, token: await customToken(sa, uid), uid, isNew });
+    }
+    /* ---- WhatsApp number check ---- */
+    if (p.startsWith("/auth/phone/")) {
+      const me = await whoAmI(req, env); if (!me) return out({ error: "Please log in first.", reason: "login" }, 401);
+      const user = (await fs.get(`users/${me.uid}`)) || {};
+      if (p === "/auth/phone/status") return out({ ok: true, verified: !!user.phoneVerified, num: user.pvNum || "" });
+      if (p === "/auth/phone/start" && req.method === "POST") {
+        const num = digits(body.phone);
+        if (num.length < 10 || num.length > 15) return out({ error: "Please type your WhatsApp number with the country code, for example +91 98765 43210.", reason: "number" }, 400);
+        if (user.phoneVerified && user.pvNum === last10(num)) return out({ ok: true, already: true });
+        if (!(await rateOK(fs, "pv_" + me.uid, 8, 3600e3)) || !(await rateOK(fs, "pvip_" + ip, 30, 3600e3))) return out({ error: "Too many tries. Please wait a while and try again.", reason: "rate" }, 429);
+        const code = pvCode();
+        await fs.merge(`pverify/${code}`, { uid: me.uid, num, l10: last10(num), exp: now + 20 * 60e3, used: false, ts: now });
+        return out({ ok: true, code, link: waLink(env, "VERIFY " + code), bot: "+" + botNum(env), ttl: 1200 });
+      }
+    }
+    /* ---- coupons ---- */
+    if (p === "/coupon/list" || p === "/coupon/save") {
+      if (!(await verifyOwner(req, env))) return out({ error: "owner only" }, 401);
+      if (p === "/coupon/list") return out({ ok: true, coupons: (await fs.query("coupons", [], 200)), defaults: CPN_DEFAULT });
+      const code = cpnClean(body.code), pc = Math.round(+body.percent);
+      if (code.length < 3 || !(pc >= 1 && pc <= 90)) return out({ error: "code (3+ letters) and percent 1-90 needed" }, 400);
+      const d = { percent: pc, active: body.active !== false, maxUses: Math.max(0, Math.round(+body.maxUses || 0)), note: String(body.note || "").slice(0, 120), courses: Array.isArray(body.courses) ? body.courses.map(slug).filter(Boolean).slice(0, 20) : [] };
+      d.until = body.until ? Date.parse(body.until) || 0 : 0; d.from = body.from ? Date.parse(body.from) || 0 : 0;
+      await fs.merge(`coupons/${code}`, d); return out({ ok: true, code, saved: d });
+    }
+    if (p === "/coupon/quote" && req.method === "POST") {
+      const me = await whoAmI(req, env); if (!me) return out({ error: "Please log in first.", reason: "login" }, 401);
+      const user = Object.assign({ id: me.uid }, (await fs.get(`users/${me.uid}`)) || {});
+      if (!user.phoneVerified || !user.pvNum) return out({ error: "Please verify your WhatsApp number first.", reason: "phone" }, 403);
+      if (!(await rateOK(fs, "cq_" + me.uid, 20, 3600e3))) return out({ error: "Too many tries. Please wait a while.", reason: "rate" }, 429);
+      const code = cpnClean(body.code), course = slug(body.course), cur = String(body.cur || "INR").toUpperCase(), cc = (await fs.get("config/coupons")) || {};
+      const cd = code ? await cpnGet(fs, code) : null;
+      if (!cd || cd.active === false) return out({ error: "This code is not valid.", reason: "nocode" }, 400);
+      if (cd.from && now < cd.from) return out({ error: "This code is not active yet.", reason: "notyet" }, 400);
+      if (cd.until && now > cd.until) return out({ error: "This code has expired.", reason: "expired" }, 400);
+      if (cd.maxUses > 0 && (cd.used || 0) >= cd.maxUses) return out({ error: "This code has reached its limit.", reason: "full" }, 400);
+      if ((cd.courses || []).length && !cd.courses.includes(course)) return out({ error: "This code does not work for this course.", reason: "course" }, 400);
+      const base = cpnBase(course, cur, now, cc); if (!base) return out({ error: "This code does not work for this course.", reason: "course" }, 400);
+      if ((user.access || {})[course] === true) return out({ error: "You already have this course.", reason: "have" }, 400);
+      if (await fs.get(`couponUse/${code}__${user.pvNum}`)) return out({ error: "This code was already used with your mobile number.", reason: "used" }, 400);
+      const price = cpnPrice(base, cd.percent), names = ((await fs.get("config/payLinks")) || {}).names || {};
+      await fs.merge(`cpnQuote/${me.uid}__${course}`, { code, amount: price, cur, base, percent: cd.percent, ts: now });
+      return out({ ok: true, code, course, cur, base, price, off: base - price, percent: cd.percent,
+        checkout: { key: env.RAZORPAY_KEY_EDU || INST_KEY_EDU, amount: price * 100, currency: cur, name: "Quranic Science", description: `${names[course] || course} · coupon ${code}`,
+          notes: { cpn: code, uid: me.uid, course }, prefill: { name: user.name || "", email: user.email || me.email || "", contact: user.phone || "" } } });
+    }
+    return out({ error: "not found" }, 404);
+  } catch (e) { return out({ error: String(e.message || e).slice(0, 200) }, 500); }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -2032,6 +2227,7 @@ export default {
     if (url.pathname.startsWith("/fs/")) return fsRoute(req, env, url);
     if (url.pathname.startsWith("/ai/") || url.pathname.startsWith("/hw/")) return aiRoute(req, env, url);
     if (url.pathname.startsWith("/inst/")) return instRoute(req, env, url);
+    if (url.pathname.startsWith("/auth/") || url.pathname.startsWith("/coupon/")) return authRoute(req, env, url);
     if (url.pathname === "/wa-subscribe") return json(await waSubscribe(env, url.searchParams.get("waba") || ""));
     /* owner test: sends the 3 approved templates ONLY to the owner's own number (no other number is ever accepted) */
     if (url.pathname === "/wa-report") { const fs = makeFS(env); const L = { sent: "✓ Bheja gaya", delivered: "✓✓ Phone par pahunch gaya", read: "🔵 Padh liya", failed: "❌ Nahi gaya" };
@@ -2132,6 +2328,9 @@ export default {
           const ir = m.type === "interactive" ? ((m.interactive || {}).list_reply || (m.interactive || {}).button_reply || {}) : {};
           const text = m.type === "text" ? (m.text && m.text.body) || "" : m.type === "button" ? (m.button && m.button.text) || "" : m.type === "interactive" ? String(ir.id || ir.title || "") : "";
           const pid = String((c.value.metadata || {}).phone_number_id || "") || undefined;
+          /* "VERIFY <code>": proves the person owns the number typed on the website (free: they wrote to us first) */
+          const vmsg = await phoneVerifyFromWA(fs, from, text, now).catch(e => { console.log("verify error", e && e.message); return ""; });
+          if (vmsg) { await fs.merge(`waInbox/${from}`, Object.assign({ ts: now }, pid ? { pid } : {})); await deliverWA(env, from, vmsg, fetch, pid); continue; }
           const who = await whoIs(fs, from, text);
           const rec = { ts: now, name: ((c.value.contacts || [])[0] || {}).profile?.name || prev.name || "", role: who.role, uid: who.user ? who.user.id : (prev.uid || "") };
           if (pid) { rec.pid = pid; rec.via = String((c.value.metadata || {}).display_phone_number || "").replace(/\D/g, ""); }
