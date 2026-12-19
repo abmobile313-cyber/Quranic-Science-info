@@ -1,14 +1,14 @@
-/* Quranic Science UI sounds: real recorded sounds (Kenney "Interface Sounds", CC0 public domain) replace the synthesised beeps.
+/* Quranic Science UI sounds: premium UI sounds made with ElevenLabs sound-effects (owner's subscription) replace the synthesised beeps.
    One small sprite file is fetched on the first tap/click; until it is ready (or if it fails) the old built-in sounds keep working. */
 (function () {
   "use strict";
-  var OFF = {"hover": [0.05, 0.055], "tap": [0.205, 0.062], "tab": [0.368, 0.35], "open": [0.818, 0.5], "close": [1.418, 0.4], "cart": [1.918, 0.562], "success": [2.579, 0.501], "wa": [3.18, 0.385], "error": [3.664, 0.518], "mode": [4.283, 0.4], "pick": [4.783, 0.062], "unpick": [4.945, 0.091], "size": [5.136, 0.023], "toggle": [5.26, 0.141], "copy": [5.5, 0.4], "link": [6.0, 0.115], "card": [6.215, 0.112], "chip": [6.427, 0.019], "grab": [6.546, 0.202], "lang": [6.847, 0.324], "qty": [7.271, 0.045], "slide": [7.416, 0.4], "warn": [7.916, 0.165], "soon": [8.181, 0.338]}, buf = null, started = false;
+  var OFF = {"card": [0.05, 0.118], "cart": [0.288, 0.693], "chip": [1.101, 0.146], "close": [1.366, 0.483], "copy": [1.969, 0.198], "error": [2.287, 0.426], "grab": [2.833, 0.267], "hover": [3.221, 0.2], "lang": [3.541, 0.576], "link": [4.236, 0.153], "mode": [4.509, 0.278], "open": [4.907, 0.797], "pick": [5.825, 0.256], "qty": [6.2, 0.231], "slide": [6.551, 0.308], "soon": [6.979, 0.733], "success": [7.831, 0.731], "tab": [8.682, 0.511], "tap": [9.313, 0.156], "toggle": [9.589, 0.347], "unpick": [10.056, 0.141], "wa": [10.317, 0.595], "warn": [11.032, 0.256], "size": [6.2, 0.231]}, buf = null, started = false;
   var PEN = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26];
   function load() {
     if (started) return; started = true;
     try {
       var ctx = ac();
-      fetch("/sfx/ui.mp3?v=1").then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+      fetch("/sfx/ui2.mp3?v=1").then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
         return new Promise(function (ok, no) { ctx.decodeAudioData(ab, ok, no); });
       }).then(function (all) {
         var b = {}, sr = all.sampleRate;
