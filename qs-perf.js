@@ -25,8 +25,8 @@
       ".qcx-g button{background-image:linear-gradient(160deg,rgba(201,154,69,.24),rgba(122,20,36,.16))!important;background-size:100% 100%!important;position:relative;overflow:hidden}" +
       ".qcx-g button:nth-child(n){animation:qcxIn .5s cubic-bezier(.2,.9,.3,1.2) both!important}" +
       ".qcx-g button:after{content:'';position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;background:linear-gradient(110deg,transparent,rgba(255,255,255,.4),transparent);" +
-      "transform:translateX(-130%);animation:qcxSweep 4.5s 1s infinite;will-change:transform}" +
-      ".qcx-g button:nth-child(3n+2):after{animation-delay:2.4s}.qcx-g button:nth-child(3n):after{animation-delay:3.6s}" +
+      "transform:translateX(-130%);animation:qcxSweep 6s 1s infinite;will-change:transform}" +
+      ".qcx-g button:nth-child(3n+2):after{animation-delay:2.4s}.qcx-g button:nth-child(3n):after{animation-delay:3.6s}.qcx-g button:nth-child(n+5):after{display:none}" +
       "@keyframes qcxSweep{0%,70%{transform:translateX(-130%)}100%{transform:translateX(330%)}}" +
       ".qcx-in{animation:none!important;box-shadow:0 0 0 3px rgba(201,154,69,.2)}" +
       "@media (prefers-reduced-motion:reduce){.dotring,.disc:before,.qcx-g button:after{animation:none!important}}";
@@ -35,6 +35,12 @@
     st.textContent = css;
     document.head.appendChild(st);
   } catch (e) {}
+
+  /* footer column titles are h4 under an h2: announce them as level 3 so the outline has no jump */
+  function fixFoot() {
+    try { document.querySelectorAll("footer h4").forEach(function (h) { h.setAttribute("role", "heading"); h.setAttribute("aria-level", "3"); }); } catch (e) {}
+  }
+  fixFoot(); setTimeout(fixFoot, 800); setTimeout(fixFoot, 3000); setTimeout(fixFoot, 7000);
 
   /* pictures that are already on the first screen must never wait for lazy-loading */
   try {
