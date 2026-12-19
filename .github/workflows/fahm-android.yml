@@ -37,13 +37,21 @@ jobs:
           FAHM_VERSION_NAME: 1.0.${{ github.run_number }}
           PLAY_BUILD: '1'
         run: gradle bundleRelease --no-daemon --stacktrace && cp app/build/outputs/bundle/release/app-release.aab ../Fahm-play-unsigned.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fahm-unsigned
+          path: |
+            fahm-android/app/build/outputs/apk/release/app-release-unsigned.apk
+            fahm-android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 3
       - name: Save the unsigned APK and the signing tool (signed privately, never in CI)
         run: |
           mkdir -p app-build/fahm
-          cp fahm-android/app/build/outputs/apk/release/app-release-unsigned.apk app-build/fahm/Fahm-unsigned.apk
+          # GitHub refuses files over 100 MB in the repo: the big unsigned APK/AAB travel as a CI artifact instead
+          for f in fahm-android/app/build/outputs/apk/release/app-release-unsigned.apk; do [ "$(stat -c%s $f)" -lt 99000000 ] && cp $f app-build/fahm/Fahm-unsigned.apk || true; done
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           cp "$ANDROID_HOME/build-tools/$BT/lib/apksigner.jar" app-build/fahm/apksigner.jar
-          [ -f fahm-android/app/build/outputs/bundle/release/app-release.aab ] && cp fahm-android/app/build/outputs/bundle/release/app-release.aab app-build/fahm/Fahm-play-unsigned.aab || true
+          B=fahm-android/app/build/outputs/bundle/release/app-release.aab; if [ -f $B ] && [ "$(stat -c%s $B)" -lt 99000000 ]; then cp $B app-build/fahm/Fahm-play-unsigned.aab; fi
           printf '{"app":"fahm","run":%s,"version":"1.0.%s","built":"%s"}\n' "${{ github.run_number }}" "${{ github.run_number }}" "$(date -u +%FT%TZ)" > app-build/fahm/build.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
