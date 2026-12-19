@@ -1,0 +1,7 @@
+(function(){if(!("serviceWorker" in navigator))return;var t0=Date.now();
+/* the saved page opens at once; when the service worker finds a newer copy, this page reloads itself once (only in the first 20 s and never while typing) */
+navigator.serviceWorker.addEventListener("message",function(e){if(!e.data||!e.data.qsUpdate)return;try{if(sessionStorage.getItem("qs-upd"))return;var a=document.activeElement;if(Date.now()-t0>20000||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))return;sessionStorage.setItem("qs-upd","1");location.reload()}catch(x){}});
+/* once per release: drop the saved page shells of /ai and /creator so they load fresh (saved offline lessons are never touched) */
+/* students of the AI courses: save the AI course screens in the background while they are on the home screen, so they open at once */
+setTimeout(function(){try{var u=JSON.parse(localStorage.getItem("qs-uc")||"null"),a=(u&&u.access)||{};if(Object.keys(a).some(function(k){return /^ai-/.test(k)})){navigator.serviceWorker.register("/ai/sw.js",{scope:"/ai/"}).catch(function(){});navigator.serviceWorker.register("/creator/sw.js",{scope:"/creator/"}).catch(function(){})}}catch(x){}},4000);
+var REL="2026-12-19e";try{if(localStorage.getItem("qs-rel")!==REL){localStorage.setItem("qs-rel",REL);if(window.caches)caches.keys().then(function(ks){ks.filter(function(k){return /^(qsai-v|qscr-v)/.test(k)}).forEach(function(k){caches.delete(k)})})}}catch(x){}})();

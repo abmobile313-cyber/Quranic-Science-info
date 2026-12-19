@@ -84,12 +84,12 @@
     if (sec === "learn") { /* Courses page: the course list comes first, then the offer countdown; the long intro moves below */
       if (have0) have0.remove();
       var list = [].slice.call(app.children).find(function (x) { return x.tagName === "SECTION" && x.querySelector("[data-enr]"); });
-      if (list && app.firstElementChild !== list) app.insertBefore(list, app.firstElementChild);
       var urg = [].slice.call(app.children).find(function (x) { return x !== list && x.tagName === "SECTION" && x.querySelector("[data-cd]"); });
-      if (list && urg && list.nextElementSibling !== urg) app.insertBefore(urg, list.nextElementSibling);
       var cx = document.getElementById("qsCx");
       if (!cx) cx = courseIndex();
-      if (cx && app.firstElementChild !== cx) app.insertBefore(cx, app.firstElementChild);
+      /* wanted order: course index, course list, offer countdown (each move happens only when something is out of place, so this settles at once) */
+      var want = [cx, list, urg].filter(Boolean), ref = app.firstElementChild;
+      want.forEach(function (el) { if (el === ref) ref = el.nextElementSibling; else app.insertBefore(el, ref); });
       return; }
     if (sec !== "quran") { if (have0) have0.remove(); return; }
     var have = document.getElementById("qsEasy");
@@ -98,7 +98,8 @@
     app.insertBefore(bar(), app.firstElementChild);
   }
   var t0 = 0;
-  new MutationObserver(function () { clearTimeout(t0); t0 = setTimeout(place, 120); }).observe(document.documentElement, { childList: true, subtree: true });
+  var busy = false;
+  new MutationObserver(function () { if (!busy) { busy = true; try { place(); } catch (e) {} busy = false; } clearTimeout(t0); t0 = setTimeout(place, 120); }).observe(document.documentElement, { childList: true, subtree: true });
   setTimeout(place, 600);
 
   /* the "shall I teach you this website?" popup: wait 20 s (let people look first), then go away by itself after 15 s */

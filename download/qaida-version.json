@@ -1,10 +1,10 @@
 {
-  "code": 12,
-  "name": "1.0.12",
-  "apk": "https://github.com/abmobile313-cyber/Quranic-Science-info/releases/download/qaida-12/NooraniQaida.apk",
+  "code": 13,
+  "name": "1.0.13",
+  "apk": "https://quranicscience.info/download/NooraniQaida.apk",
   "notes": {
-    "ru": "Huroof, hijje aur takhti ke tamam alfaaz ki awaaz wapas pehli wali saaf bachchon wali awaaz mein kar di gayi. Takhti ki hidayat aur qawaid ki awaaz alag, naram awaaz mein.",
-    "ur": "حروف، ہجے اور تختی کے تمام الفاظ کی آواز پہلی والی صاف بچوں والی آواز میں واپس کر دی گئی۔ تختی کی ہدایات اور قواعد کی آواز الگ، نرم آواز میں۔",
-    "en": "Letters, spelling and all takhti words are back in the earlier clear children's voice. The takhti instructions and rules keep their own soft narration voice."
+    "ru": "Security update: app ka signing key badla gaya. Purani app ek baar uninstall karke yeh nayi install karein (data nayi app mein dobara banega).",
+    "ur": "سیکیورٹی اپڈیٹ: ایپ کی سائننگ کی نئی ہو گئی ہے۔ پرانی ایپ ایک بار ان انسٹال کر کے یہ نئی انسٹال کریں۔",
+    "en": "Security update: the app signing key was replaced. Uninstall the old app once and install this one."
   }
 }

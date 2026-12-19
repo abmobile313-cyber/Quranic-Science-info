@@ -73,7 +73,7 @@
   function inject() {
     document.querySelectorAll("a[href]").forEach(function (a) {
       if (a.dataset.qsc || !(/(^|\s)(btn|enr2)(\s|$)/.test(a.className) || a.hasAttribute("data-enr"))) return; var m = hit(a); if (!m) return; a.dataset.qsc = "1";
-      var b = document.createElement("button"); b.type = "button"; b.className = "qsc-btn"; b.innerHTML = esc(T.btn) + "<small>" + esc(T.sub) + "</small>";
+      var b = document.createElement("button"); b.type = "button"; b.className = "qsc-btn"; b.dataset["for"] = a.getAttribute("data-enr") || ""; b.innerHTML = esc(T.btn) + "<small>" + esc(T.sub) + "</small>";
       b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); window.qsCoupon(m[0], m[1]); };
       var anchor = a.nextElementSibling && /qsk-btn/.test(a.nextElementSibling.className) ? a.nextElementSibling : a; anchor.insertAdjacentElement("afterend", b);
     });

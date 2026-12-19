@@ -63,7 +63,7 @@
   function inject() {
     document.querySelectorAll('a[href*="rzp.io/rzp/"]').forEach(function (a) {
       if (a.dataset.qsk || !(/(^|\s)(btn|enr2)(\s|$)/.test(a.className) || a.hasAttribute("data-enr"))) return; var id = (a.getAttribute("href").match(/rzp\.io\/rzp\/([A-Za-z0-9]+)/) || [])[1], m = L[id]; if (!m) return; a.dataset.qsk = "1";
-      var b = document.createElement("button"); b.type = "button"; b.className = "qsk-btn"; b.innerHTML = esc(T.btn) + "<small>" + esc(T.sub) + "</small>";
+      var b = document.createElement("button"); b.type = "button"; b.className = "qsk-btn"; b.dataset["for"] = a.getAttribute("data-enr") || ""; b.innerHTML = esc(T.btn) + "<small>" + esc(T.sub) + "</small>";
       b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); window.qsKist(m[0], m[1]); };
       a.insertAdjacentElement("afterend", b);
     });
