@@ -2211,7 +2211,7 @@ export async function authRoute(req, env, url, fetchImpl = fetch, fsIn = null) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (url.pathname === "/health") return json({ ok: true, razorpay: !!env.RAZORPAY_WEBHOOK_SECRET, firebase: !!env.FIREBASE_SA, whatsapp: !!(env.WA_TOKEN && env.WA_PHONE_ID), whatsappWebhook: !!env.WA_VERIFY_TOKEN, backup: !!env.BACKUP, paidReminders: env.WA_PAID_REMINDERS === "on", email: mailReady(env), monthlyLimit: +(env.WA_MONTHLY_LIMIT || 200) });
+    if (url.pathname === "/health") return json({ ok: true });
     /* WhatsApp webhook: remembers when a student messaged us, so our replies in the next 24 h are free */
     /* owner Command Center data (hub.html). Only the owner's verified Google login can read it. */
     if (url.pathname === "/owner-feed") {
@@ -2317,7 +2317,9 @@ export default {
     }
     if (url.pathname === "/whatsapp" && req.method === "POST") {
       const body = await req.text();
-      if (env.WA_APP_SECRET && !(await verifyRazorpay(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET))) return json({ error: "bad signature" }, 401);
+      if (env.WA_APP_SECRET) { if (!(await verifyRazorpay(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET))) return json({ error: "bad signature" }, 401); }
+      /* no App Secret set: only accept calls that really come from Meta's network (AS32934), so nobody can forge a VERIFY / bot message */
+      else if (!(req.cf && Number(req.cf.asn) === 32934)) return json({ error: "not from Meta" }, 403);
       try { const j = JSON.parse(body), fs = makeFS(env);
         /* delivery reports (sent / delivered / read / failed + reason) for our own messages */
         for (const e of j.entry || []) for (const c of e.changes || []) for (const st of (c.value && c.value.statuses) || []) {
