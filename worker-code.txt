@@ -49,6 +49,16 @@ export async function verifyRazorpay(body, signature, secret) {
   return d === 0;
 }
 
+/* Meta (WhatsApp / Facebook) signs the payload with every non-ASCII character escaped as \uXXXX (lowercase hex),
+   so a message with an emoji or Urdu/Arabic profile name never matches the raw body. Check the raw body first, then the escaped form. */
+const metaEscape = s => s.replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+export async function verifyMeta(body, signature, secret) {
+  if (await verifyRazorpay(body, signature, secret)) return "raw";
+  const esc = metaEscape(body);
+  if (esc !== body && await verifyRazorpay(esc, signature, secret)) return "escaped";
+  return "";
+}
+
 /* ---------- Google service-account token (for Firestore) ---------- */
 let TOKEN = { v: "", exp: 0 };
 export async function googleToken(sa, fetchImpl = fetch) {
@@ -2317,7 +2327,7 @@ export default {
     }
     if (url.pathname === "/whatsapp" && req.method === "POST") {
       const body = await req.text();
-      if (env.WA_APP_SECRET) { if (!(await verifyRazorpay(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET))) return json({ error: "bad signature" }, 401); }
+      if (env.WA_APP_SECRET) { const vm = await verifyMeta(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET); if (!vm) { console.log("wa-sig-mismatch len=" + body.length + " nonascii=" + /[^\x00-\x7f]/.test(body)); return json({ error: "bad signature" }, 401); } console.log("wa-sig-ok " + vm); }
       /* no App Secret set: only accept calls that really come from Meta's network (AS32934), so nobody can forge a VERIFY / bot message */
       else if (!(req.cf && Number(req.cf.asn) === 32934)) return json({ error: "not from Meta" }, 403);
       try { const j = JSON.parse(body), fs = makeFS(env);
