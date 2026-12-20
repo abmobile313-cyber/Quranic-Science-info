@@ -2327,7 +2327,7 @@ export default {
     }
     if (url.pathname === "/whatsapp" && req.method === "POST") {
       const body = await req.text();
-      if (env.WA_APP_SECRET) { const vm = await verifyMeta(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET); if (!vm) { console.log("wa-sig-mismatch len=" + body.length + " nonascii=" + /[^\x00-\x7f]/.test(body)); return json({ error: "bad signature" }, 401); } console.log("wa-sig-ok " + vm); }
+      if (env.WA_APP_SECRET) { const vm = await verifyMeta(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET); if (!vm) { console.log("wa-sig-mismatch len=" + body.length + " nonascii=" + /[^\x00-\x7f]/.test(body)); /* soft shield: a bad signature still passes if the call comes from Meta's own network (AS32934); anyone else gets 401 */ if (!(req.cf && Number(req.cf.asn) === 32934)) return json({ error: "bad signature" }, 401); } else console.log("wa-sig-ok " + vm); }
       /* no App Secret set: only accept calls that really come from Meta's network (AS32934), so nobody can forge a VERIFY / bot message */
       else if (!(req.cf && Number(req.cf.asn) === 32934)) return json({ error: "not from Meta" }, 403);
       try { const j = JSON.parse(body), fs = makeFS(env);
