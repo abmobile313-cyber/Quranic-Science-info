@@ -59,6 +59,7 @@ export async function verifyMeta(body, signature, secret) {
   return "";
 }
 
+async function metaDiag(body, h256, h1, secret) { try { const out = []; const sec = String(secret); out.push("seclen=" + sec.length, "ws=" + (sec !== sec.trim())); const bodies = { raw: body, esc: metaEscape(body), slash: body.replace(/\//g, "\\/"), both: metaEscape(body).replace(/\//g, "\\/") }; for (const [bn, b] of Object.entries(bodies)) for (const [hn, alg, want] of [["256", "SHA-256", h256], ["1", "SHA-1", h1]]) { const k = await crypto.subtle.importKey("raw", enc.encode(sec.trim()), { name: "HMAC", hash: alg }, false, ["sign"]); const m = hex(await crypto.subtle.sign("HMAC", k, enc.encode(b))); if (want && m === String(want).replace(/^sha\d+=/, "")) out.push("MATCH-" + bn + "-sha" + hn); } console.log("wa-sig-diag " + out.join(" ")); } catch (e) { console.log("wa-sig-diag error " + e.message); } }
 /* ---------- Google service-account token (for Firestore) ---------- */
 let TOKEN = { v: "", exp: 0 };
 export async function googleToken(sa, fetchImpl = fetch) {
@@ -2327,7 +2328,7 @@ export default {
     }
     if (url.pathname === "/whatsapp" && req.method === "POST") {
       const body = await req.text();
-      if (env.WA_APP_SECRET) { const vm = await verifyMeta(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET); if (!vm) { console.log("wa-sig-mismatch len=" + body.length + " nonascii=" + /[^\x00-\x7f]/.test(body)); /* soft shield: a bad signature still passes if the call comes from Meta's own network (AS32934); anyone else gets 401 */ if (!(req.cf && Number(req.cf.asn) === 32934)) return json({ error: "bad signature" }, 401); } else console.log("wa-sig-ok " + vm); }
+      if (env.WA_APP_SECRET) { const vm = await verifyMeta(body, String(req.headers.get("x-hub-signature-256") || "").replace(/^sha256=/, ""), env.WA_APP_SECRET); if (!vm) { await metaDiag(body, String(req.headers.get("x-hub-signature-256") || ""), String(req.headers.get("x-hub-signature") || ""), env.WA_APP_SECRET); console.log("wa-sig-mismatch len=" + body.length + " nonascii=" + /[^\x00-\x7f]/.test(body)); /* soft shield: a bad signature still passes if the call comes from Meta's own network (AS32934); anyone else gets 401 */ if (!(req.cf && Number(req.cf.asn) === 32934)) return json({ error: "bad signature" }, 401); } else console.log("wa-sig-ok " + vm); }
       /* no App Secret set: only accept calls that really come from Meta's network (AS32934), so nobody can forge a VERIFY / bot message */
       else if (!(req.cf && Number(req.cf.asn) === 32934)) return json({ error: "not from Meta" }, 403);
       try { const j = JSON.parse(body), fs = makeFS(env);
