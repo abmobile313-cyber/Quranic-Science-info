@@ -60,9 +60,14 @@ export async function verifyMeta(body, signature, secret) {
 }
 
 async function metaDiag(body, h256, h1, secret) { try { const out = []; const sec = String(secret); out.push("seclen=" + sec.length, "ws=" + (sec !== sec.trim())); const bodies = { raw: body, esc: metaEscape(body), slash: body.replace(/\//g, "\\/"), both: metaEscape(body).replace(/\//g, "\\/") }; for (const [bn, b] of Object.entries(bodies)) for (const [hn, alg, want] of [["256", "SHA-256", h256], ["1", "SHA-1", h1]]) { const k = await crypto.subtle.importKey("raw", enc.encode(sec.trim()), { name: "HMAC", hash: alg }, false, ["sign"]); const m = hex(await crypto.subtle.sign("HMAC", k, enc.encode(b))); if (want && m === String(want).replace(/^sha\d+=/, "")) out.push("MATCH-" + bn + "-sha" + hn); } console.log("wa-sig-diag " + out.join(" ")); } catch (e) { console.log("wa-sig-diag error " + e.message); } }
+/* ---------- production helpers: outbound timeout + structured logs ---------- */
+/* every outside call (Google, Meta, Razorpay ...) gives up after 15 s, so one slow service can never hang the worker */
+const fetchT = (u, i = {}) => fetch(u, (i && i.signal) ? i : Object.assign({}, i, { signal: AbortSignal.timeout(15000) }));
+/* one JSON line per event: easy to search in Cloudflare Logs (no secrets, no personal data) */
+const logJ = (lvl, msg, o = {}) => { try { console.log(JSON.stringify(Object.assign({ lvl, msg }, o))); } catch (e) {} };
 /* ---------- Google service-account token (for Firestore) ---------- */
 let TOKEN = { v: "", exp: 0 };
-export async function googleToken(sa, fetchImpl = fetch) {
+export async function googleToken(sa, fetchImpl = fetchT) {
   const now = Math.floor(Date.now() / 1000);
   if (TOKEN.v && TOKEN.exp - 60 > now) return TOKEN.v;
   const header = b64urlStr(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -89,7 +94,7 @@ const fromFS = f => f == null ? null : "stringValue" in f ? f.stringValue : "int
   : "arrayValue" in f ? (f.arrayValue.values || []).map(fromFS) : "mapValue" in f ? Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, x]) => [k, fromFS(x)])) : null;
 const docOut = d => Object.assign({ id: d.name.split("/").pop() }, fromFS({ mapValue: { fields: d.fields || {} } }));
 
-export function makeFS(env, fetchImpl = fetch) {
+export function makeFS(env, fetchImpl = fetchT) {
   const sa = typeof env.FIREBASE_SA === "string" ? JSON.parse(env.FIREBASE_SA) : env.FIREBASE_SA;
   const base = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents`;
   const call = async (url, init = {}) => {
@@ -121,7 +126,7 @@ export function makeFS(env, fetchImpl = fetch) {
 
 /* ---------- WhatsApp Cloud API ---------- */
 export const waNumber = p => { const d = digits(p); return d.length === 10 ? "91" + d : d.replace(/^0+/, ""); };
-export async function sendWA(env, to, template, params, fetchImpl = fetch) {
+export async function sendWA(env, to, template, params, fetchImpl = fetchT) {
   if (!env.WA_TOKEN || !env.WA_PHONE_ID || !to) return { skipped: true };
   const body = { messaging_product: "whatsapp", to: waNumber(to), type: "template",
     template: { name: template, language: { code: env.WA_LANG || "en" }, components: [{ type: "body", parameters: params.map(t => ({ type: "text", text: String(t).slice(0, 900) })) }] } };
@@ -130,7 +135,7 @@ export async function sendWA(env, to, template, params, fetchImpl = fetch) {
 }
 
 /* ---------- free app alert (Firebase Cloud Messaging, no charge) ---------- */
-export async function sendPush(env, token, msg, fetchImpl = fetch) {
+export async function sendPush(env, token, msg, fetchImpl = fetchT) {
   const sa = typeof env.FIREBASE_SA === "string" ? JSON.parse(env.FIREBASE_SA) : env.FIREBASE_SA, t = await googleToken(sa, fetchImpl);
   const r = await fetchImpl(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json" },
     body: JSON.stringify({ message: { token, webpush: { headers: { Urgency: "high", TTL: "7200" }, data: { title: msg.title, body: msg.body, url: msg.url || "/", tag: msg.tag || "" } } } }) });
@@ -138,18 +143,18 @@ export async function sendPush(env, token, msg, fetchImpl = fetch) {
   return { ok: r.ok, gone: r.status === 404 || /UNREGISTERED|INVALID_ARGUMENT/.test(code) };
 }
 /* free WhatsApp text: only allowed within 24 h after the student messaged us (1,000 free per month) */
-export async function sendWAText(env, to, text, fetchImpl = fetch, pid) {
+export async function sendWAText(env, to, text, fetchImpl = fetchT, pid) {
   const PID = pid || env.WA_PHONE_ID; if (!env.WA_TOKEN || !PID) return { skipped: true };
   const r = await fetchImpl(`https://graph.facebook.com/v21.0/${PID}/messages`, { method: "POST", headers: { authorization: "Bearer " + env.WA_TOKEN, "content-type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", to: waNumber(to), type: "text", text: { body: text.slice(0, 4000) } }) });
   return { ok: r.ok, status: r.status };
 }
 /* images, list and button messages (free inside the 24 h window). pid = the WhatsApp number the person wrote to (several numbers can share one worker) */
-export async function sendWAPayload(env, to, payload, fetchImpl = fetch, pid) {
+export async function sendWAPayload(env, to, payload, fetchImpl = fetchT, pid) {
   const PID = pid || env.WA_PHONE_ID; if (!env.WA_TOKEN || !PID) return { skipped: true };
   const r = await fetchImpl(`https://graph.facebook.com/v21.0/${PID}/messages`, { method: "POST", headers: { authorization: "Bearer " + env.WA_TOKEN, "content-type": "application/json" }, body: JSON.stringify(Object.assign({ messaging_product: "whatsapp", to: waNumber(to) }, payload)) });
   return { ok: r.ok, status: r.status };
 }
-export async function deliverWA(env, to, R, fetchImpl = fetch, pid) {
+export async function deliverWA(env, to, R, fetchImpl = fetchT, pid) {
   if (typeof R === "string") R = { text: R };
   if (!R) return { ok: false };
   let ok = true; const c = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
@@ -164,7 +169,7 @@ export async function deliverWA(env, to, R, fetchImpl = fetch, pid) {
 /* which voice the app plays for each alert (Android notification channels with a recorded Urdu voice, app 1.2+) */
 export const voiceCh = tag => { const t = String(tag || "");
   return /^tclass-/.test(t) ? "v_tclass" : /^open-/.test(t) ? "v_open" : /^pdf/.test(t) ? "v_pdf" : /^tenrol-/.test(t) ? "v_enrol" : /^thw-/.test(t) ? "v_newhw" : /^live-/.test(t) ? "v_live" : /^rec-/.test(t) ? "v_rec" : /^change-/.test(t) ? "v_change" : /^class-/.test(t) ? "v_class" : /^pay/.test(t) ? "v_pay" : /^cert/.test(t) ? "v_cert" : /^hwdue-/.test(t) ? "v_hwdue" : /^hw-/.test(t) ? "v_hw" : /^tdoubt-/.test(t) ? "v_newdoubt" : /^doubt-/.test(t) ? "v_doubt" : "v_general"; };
-export async function sendAppPush(env, token, msg, fetchImpl = fetch) {
+export async function sendAppPush(env, token, msg, fetchImpl = fetchT) {
   const sa = typeof env.FIREBASE_SA === "string" ? JSON.parse(env.FIREBASE_SA) : env.FIREBASE_SA, t = await googleToken(sa, fetchImpl);
   const r = await fetchImpl(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, { method: "POST", headers: { authorization: "Bearer " + t, "content-type": "application/json" },
     body: JSON.stringify({ message: { token, data: { title: String(msg.title || "Quranic Science"), body: String(msg.body || ""), url: msg.url || "", tag: msg.tag || "", ch: voiceCh(msg.tag), course: SHORT[msg.course] || SHORT[String(msg.course || "").replace(/-(full|live)$/, "")] || String(msg.course || "").slice(0, 8) },
@@ -172,7 +177,7 @@ export async function sendAppPush(env, token, msg, fetchImpl = fetch) {
   const j = await r.json().catch(() => ({})), code = JSON.stringify(j.error || "");
   return { ok: r.ok, gone: r.status === 404 || /UNREGISTERED|INVALID_ARGUMENT/.test(code) };
 }
-async function notifyCore(env, fs, user, msg, now = Date.now(), fetchImpl = fetch) {
+async function notifyCore(env, fs, user, msg, now = Date.now(), fetchImpl = fetchT) {
   if (user.pushApp && user.pushApp.token) {
     const r = await sendAppPush(env, user.pushApp.token, msg, fetchImpl).catch(() => ({ ok: false }));
     if (r.ok) { if (user.push && user.push.token) await sendPush(env, user.push.token, msg, fetchImpl).catch(() => {}); return { via: "app" }; }
@@ -197,7 +202,7 @@ async function notifyCore(env, fs, user, msg, now = Date.now(), fetchImpl = fetc
 /* ---------- free email alerts (Gmail SMTP from the worker, 500 a day free) ----------
    Important messages (fee receipt, classes open, certificate) always also go by email.
    Everything else goes by email only when the app notification and free WhatsApp could not reach the person. */
-export async function notify(env, fs, user, msg, now = Date.now(), fetchImpl = fetch) {
+export async function notify(env, fs, user, msg, now = Date.now(), fetchImpl = fetchT) {
   const r = await notifyCore(env, fs, user, msg, now, fetchImpl);
   const to = String(user.email || "").toLowerCase();
   if (to && mailReady(env) && (msg.email || !/^(app|push|whatsapp-free|whatsapp-paid)$/.test(r.via))) {
@@ -252,7 +257,7 @@ export async function smtpSend(user, pass, fromName, dom, to, subject, text, htm
 /* ---------- owner Command Center: free alerts to the owner's phone + a feed shown in /hub.html ---------- */
 export const OWNER_EMAILS = ["quranicscience01@gmail.com"];
 const ownerEmails = env => String(env.OWNER_EMAILS || OWNER_EMAILS.join(",")).split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
-export async function ownerAlert(env, fs, msg, now = Date.now(), fetchImpl = fetch) {
+export async function ownerAlert(env, fs, msg, now = Date.now(), fetchImpl = fetchT) {
   const via = [];
   try { await fs.add("ownerFeed", { title: msg.title, body: msg.body, kind: msg.kind || "info", ts: now }); } catch (e) {}
   for (const em of ownerEmails(env)) {
@@ -334,7 +339,7 @@ export const AMOUNTS = {
   "INR:19598": "aio-ai-film-combo", "USD:242": "aio-ai-film-combo"
 };
 const TITLE_KEYS = [[/all-in-one.*(film|ai film)|film.*combo/i, "aio-ai-film-combo"], [/ai ustad.*video editing.*full/i, "ai-video-editing-full"], [/ai ustad.*video editing.*(live|teacher)/i, "ai-video-editing-live"], [/ai ustad.*video editing/i, "ai-video-editing"], [/ai ustad.*content creation.*full/i, "ai-content-creation-full"], [/ai ustad.*content creation.*(live|teacher)/i, "ai-content-creation-live"], [/ai ustad.*content creation/i, "ai-content-creation"], [/ai ustad.*(all-in-one|creator).*full/i, "ai-creator-full"], [/ai ustad.*(all-in-one|creator).*(live|teacher)/i, "ai-creator-live"], [/ai ustad.*(all-in-one|creator)/i, "ai-creator"], [/all-in-one/i, "all-in-one-creator-course"], [/tajweed\s*\+\s*arabic|combo/i, "tajweed-arabic-combo"], [/ai masterclass/i, "ai-masterclass"], [/ai film|film.*ads|ads making/i, "ai-film-ads-video-editing"], [/video editing/i, "video-editing-course"], [/content creation/i, "content-creation-zero-to-pro"], [/reference pdf|pdf download/i, "ref-pdf"], [/tajweed/i, "tajweed-class"], [/arabic speaking/i, "arabic-speaking-class"]];
-export async function handlePayment(env, evt, fs, fetchImpl = fetch) {
+export async function handlePayment(env, evt, fs, fetchImpl = fetchT) {
   const info = paymentInfo(evt);
   if (!info.id) return { ignored: "no payment id" };
   if (info.notes.shop_order) return shopPaid(env, fs, info, fetchImpl);
@@ -888,7 +893,7 @@ export async function waDaily(env, fs, now, fetchImpl, out, names, site) {
 }
 
 /* translate a bot reply line by line; lines with links stay as they are (free Google translate, original if it fails) */
-export async function translateLines(text, tl, fetchImpl = fetch) {
+export async function translateLines(text, tl, fetchImpl = fetchT) {
   const lines = String(text).split("\n"); const out = [];
   for (const ln of lines) {
     if (!ln.trim() || /https?:\/\//.test(ln) || /[\u0600-\u06ff\u0900-\u097f]/.test(ln) && !/[a-z]{3}/i.test(ln)) { out.push(ln); continue; }
@@ -898,7 +903,7 @@ export async function translateLines(text, tl, fetchImpl = fetch) {
 }
 /* the teacher's answer reaches the student in the language the student asked in (free Google translate; original if it fails) */
 const scriptOf = t => /[\u0600-\u06ff]/.test(t) ? (/[ٹڈڑںےۓ]/.test(t) ? "ur" : "ar") : /[\u0900-\u097f]/.test(t) ? "hi" : "en";
-export async function toLangOf(text, like, fetchImpl = fetch) {
+export async function toLangOf(text, like, fetchImpl = fetchT) {
   text = String(text || ""); const tl = scriptOf(String(like || "")); if (!text.trim() || scriptOf(text) === tl) return text;
   try { const r = await fetchImpl(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t&q=${encodeURIComponent(text.slice(0, 1500))}`); const j = await r.json(); const o = (j[0] || []).map(x => x[0]).join(""); return o.trim() ? o : text; } catch (e) { return text; }
 }
@@ -936,8 +941,27 @@ export async function buildLeaders(fs, now) {
   }
   return n;
 }
-export async function runCron(env, fs, now = Date.now(), fetchImpl = fetch) {
+export async function runCron(env, fsIn, now = Date.now(), fetchIn = fetchT) {
+  const t0 = Date.now();
+  /* Workers Free plan allows 50 outside calls per run. (1) the same lookup is asked once and remembered for the rest of the run (fixes the "N+1" pattern:
+     one query per doubt / teacher / student); a write forgets what it touched. (2) every call is counted; the optional sections are skipped when the run is nearly out
+     of calls and simply happen in the next 15-minute run. */
+  let calls = 0; const memo = new Map(), LIMIT = 38;
+  const forget = path => { const col = String(path).split("/")[0]; for (const k of [...memo.keys()]) if (k === "g:" + path || k.startsWith("q:" + col + "|")) memo.delete(k); };
+  const fs = {
+    async get(path) { const k = "g:" + path; if (memo.has(k)) return memo.get(k); calls++; const v = await fsIn.get(path); memo.set(k, v); return v; },
+    async query(col, where = [], limit = 500) { const k = "q:" + col + "|" + JSON.stringify(where) + "|" + limit; if (memo.has(k)) return memo.get(k).slice(); calls++; const v = await fsIn.query(col, where, limit); memo.set(k, v); return v.slice(); },
+    async merge(path, data) { calls++; forget(path); return fsIn.merge(path, data); },
+    async add(col, data) { calls++; forget(col + "/"); return fsIn.add(col, data); }
+  };
+  const fetchImpl = (...a) => { calls++; return fetchIn(...a); };
+  /* in the 2 am backup run (about 12 calls) the optional sections wait, so the backup always fits */
+  const bkSlot = (() => { const d = new Date(now + 330 * 60000); return !!env.BACKUP && d.getUTCHours() === 2 && d.getUTCMinutes() < 15; })();
+  const low = name => { if (!bkSlot && calls < LIMIT) return false; (out.skipped = out.skipped || []).push(name); return true; };
   const out = { reminded: 0, certs: 0, via: {}, errors: [] }, site = env.SITE || "https://quranicscience.info";
+  /* the Free plan allows only 50 outside calls per run, and these two checks need one query per course. So each 15-minute run checks a share of the courses
+     (every course is checked about every 45 minutes); set CRON_ALL=on to check all at once (tests, or a paid plan). */
+  const slot = Math.floor(now / 900000), pick = (arr, per) => { if (env.CRON_ALL === "on" || arr.length <= per) return arr; const n = Math.ceil(arr.length / per), g = slot % n; return arr.filter((_, i) => i % n === g); };
   const cfg = (await fs.get("config/payLinks")) || {}, names = cfg.names || {};
   /* 0) payments the owner approved in the owner panel (or old payments the automation missed) */
   try { const ap = (await fs.get("config/approvals")) || {};
@@ -949,10 +973,10 @@ export async function runCron(env, fs, now = Date.now(), fetchImpl = fetch) {
       await fs.merge("config/approvals", { [pid]: { done: now, result: JSON.stringify(r).slice(0, 200) } }); out.approved = (out.approved || 0) + 1;
     } } catch (e) { out.errors.push("approvals: " + String(e.message || e).slice(0, 120)); }
   /* 0a) combo students (paid online or ticked by the owner) also get each course inside the combo */
-  try { for (const [combo, inc] of Object.entries(COMBOS)) { const us = await fs.query("users", [["access.`" + combo + "`", "EQUAL", true]], 300);
+  try { for (const [combo, inc] of pick(Object.entries(COMBOS), 4)) { const us = await fs.query("users", [["access.`" + combo + "`", "EQUAL", true]], 300);
       for (const u of us) { const miss = inc.filter(k => !(u.access || {})[k]); if (!miss.length) continue; const acc = {}, pd = {}; miss.forEach(k => { acc[k] = true; pd[k] = ((u.paid || {})[combo]) || now; }); await fs.merge(`users/${u.id}`, { access: acc, paid: pd }); out.combo = (out.combo || 0) + 1; } } } catch (e) { out.errors.push("combo: " + String(e.message || e).slice(0, 120)); }
   /* 0b) teacher name on every class, so students see "Your teacher: …" */
-  try { const ts = await fs.query("teachers", [], 100), byCode = {}; ts.forEach(t => { if (t.code) byCode[t.code] = t.name || ""; });
+  if (low("tname")) {} else try { const ts = await fs.query("teachers", [], 100), byCode = {}; ts.forEach(t => { if (t.code) byCode[t.code] = t.name || ""; });
     const recent = await fs.query("classes", [["date", "GREATER_THAN_OR_EQUAL", new Date(now - 30 * 864e5 + 330 * 60000).toISOString().slice(0, 10)]], 300);
     for (const k of recent) { const nm = k.teacher && byCode[k.teacher]; if (nm && k.tname !== nm) await fs.merge(`classes/${k.id}`, { tname: nm }); } } catch (e) { out.errors.push("tname: " + String(e.message || e).slice(0, 120)); }
   /* 0c) homework due: one reminder (voice alert "hwdue") to students who have not sent the homework, within 12 hours of the last date; never at night */
@@ -1013,7 +1037,7 @@ export async function runCron(env, fs, now = Date.now(), fetchImpl = fetch) {
   }
   /* 2b) classes opened by the owner (Approve button or tick in the student table): tell the student once */
   try {
-    for (const ck of Object.keys(SHORT)) {
+    for (const ck of pick(Object.keys(SHORT), 10)) {
       const us = await fs.query("users", [[`paid.\`${ck}\``, "GREATER_THAN", now - 2 * 864e5]], 200);
       for (const u of us) {
         if ((u.paidNotified || {})[ck] || !(u.access || {})[ck]) continue;
@@ -1027,6 +1051,7 @@ export async function runCron(env, fs, now = Date.now(), fetchImpl = fetch) {
   try {
     const ds = await fs.query("doubts", [["status", "EQUAL", "answered"], ["notified", "EQUAL", false]], 100);
     for (const d of ds) {
+      if (calls >= LIMIT) { (out.skipped = out.skipped || []).push("more doubts (next run)"); break; }
       const u = d.uid ? await fs.get(`users/${d.uid}`) : null;
       const r = u ? await notify(env, fs, Object.assign({ id: d.uid }, u), { course: d.course, title: "Your teacher answered ✓", body: `${d.courseName || "Your course"}: ${String(await toLangOf(d.answer, d.q, fetchImpl)).slice(0, 120)}`, url: site + "/#learn", tag: "doubt-" + d.id, paid: false }, now, fetchImpl) : { via: "none" };
       await fs.merge(`doubts/${d.id}`, { notified: true, notifiedVia: r.via });
@@ -1037,6 +1062,7 @@ export async function runCron(env, fs, now = Date.now(), fetchImpl = fetch) {
   try {
     const open = await fs.query("doubts", [["status", "EQUAL", "open"]], 200);
     for (const d of open) {
+      if (calls >= LIMIT) { (out.skipped = out.skipped || []).push("more doubts (next run)"); break; }
       if (d.teacherNotified || now - (d.ts || 0) > 3 * 864e5) continue;
       const ts = await fs.query("teachers", [["course", "EQUAL", d.course]], 10);
       for (const T of ts) {
@@ -1049,7 +1075,7 @@ Answer in Student doubts.`, url: site + "/#learn", tag: "tdoubt-" + d.id, paid: 
     }
   } catch (e) { out.errors.push("teacher doubts: " + String(e.message || e).slice(0, 120)); }
   /* 3c) class in 1 hour: remind the teacher to open Zoom and check / update the class link (free first, paid template if allowed) */
-  try {
+  if (low("teacherReminders")) {} else try {
     for (const k of classes) {
       const t = istMs(k.date); if (isNaN(t) || (k.reminder && k.reminder.teacher)) continue;
       const mins = (t - now) / 60000; if (mins < 54 || mins > 69) continue;
@@ -1064,7 +1090,7 @@ Answer in Student doubts.`, url: site + "/#learn", tag: "tdoubt-" + d.id, paid: 
     }
   } catch (e) { out.errors.push("teacher reminders: " + String(e.message || e).slice(0, 120)); }
   /* 3d) visitors who said Hi but have not joined: one friendly follow-up 6–20 hours later (free: inside the 24 h window) */
-  try {
+  if (low("visitorNudge")) {} else try {
     if (env.WA_TOKEN) {
       const vs = await fs.query("waInbox", [["role", "EQUAL", "visitor"]], 300);
       for (const v of vs) {
@@ -1076,7 +1102,7 @@ Answer in Student doubts.`, url: site + "/#learn", tag: "tdoubt-" + d.id, paid: 
     }
   } catch (e) { out.errors.push("visitor nudge: " + String(e.message || e).slice(0, 120)); }
   /* 3e) 24-hour touch: after-class check-in for students and teachers, tomorrow's class, owner digest */
-  try { await waDaily(env, fs, now, fetchImpl, out, names, site); } catch (e) { out.errors.push("waDaily: " + String(e.message || e).slice(0, 120)); }
+  if (low("waDaily")) {} else try { await waDaily(env, fs, now, fetchImpl, out, names, site); } catch (e) { out.errors.push("waDaily: " + String(e.message || e).slice(0, 120)); }
   /* 4) daily backup at about 2 am India time, kept 14 days in Cloudflare KV (free) */
   const istNow = new Date(now + 330 * 60000);
   if (env.BACKUP && istNow.getUTCHours() === 2 && istNow.getUTCMinutes() < 15) {
@@ -1112,12 +1138,13 @@ Answer in Student doubts.`, url: site + "/#learn", tag: "tdoubt-" + d.id, paid: 
     out.newUsers = fresh.length;
   } catch (e) { out.errors.push("ownerWatch: " + String(e.message || e).slice(0, 120)); }
   await fs.merge("config/worker", Object.assign({ lastCron: now, lastResult: JSON.stringify(out).slice(0, 900) }, out.backup ? { lastBackup: out.backup } : {}));
+  logJ(out.errors.length ? "warn" : "info", "cron", { ms: Date.now() - t0, calls, errors: out.errors.length, skipped: out.skipped || [] });
   return out;
 }
 
 
 /* Makes sure our WhatsApp Business Account sends incoming messages to this app (subscribed_apps). Safe to run many times. */
-export async function waSubscribe(env, extra = "", fetchImpl = fetch) {
+export async function waSubscribe(env, extra = "", fetchImpl = fetchT) {
   if (!env.WA_TOKEN) return { skipped: true };
   const G = "https://graph.facebook.com/v21.0", H = { authorization: "Bearer " + env.WA_TOKEN };
   const out = { wabas: [], phone: null };
@@ -1185,7 +1212,7 @@ export async function shopOrder(env, fs, body, now = Date.now()) {
   await fs.merge(`orders/${id}`, { brand, key, items: lines, subtotal: sub, ship, total, currency: shopCur(brand), customer: cust, note: clip(body.note, 500), quoteId: body.quoteId || "", quoteStage, status: "awaiting_payment", timeline: [{ s: "awaiting_payment", ts: now }], ts: now });
   return { id, key, total, currency: shopCur(brand), rzpKey: shopKey(env, brand), brandName: SHOP_BRANDS[brand], customer: cust };
 }
-export async function shopPaid(env, fs, info, fetchImpl = fetch) {
+export async function shopPaid(env, fs, info, fetchImpl = fetchT) {
   const id = String(info.notes.shop_order || ""), o = await fs.get(`orders/${id}`);
   if (!o) return { shop: "no order " + id };
   if (o.status !== "awaiting_payment") return { shop: "already " + o.status };
@@ -1875,7 +1902,7 @@ function instCheckout(env, rec, user) {
     description: `${rec.courseName || rec.course} · part ${p.idx + 1} of ${rec.parts.length}`,
     notes: { inst: "1", uid: rec.uid, course: rec.course, idx: String(p.idx) }, prefill: { name: user.name || "", email: user.email || "", contact: user.phone || "" } };
 }
-export async function instRoute(req, env, url, fetchImpl = fetch) {
+export async function instRoute(req, env, url, fetchImpl = fetchT) {
   const cors = { "access-control-allow-origin": corsO(req), "vary": "origin", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json", "cache-control": "no-store" };
   const out = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: cors });
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -1906,7 +1933,7 @@ export async function instRoute(req, env, url, fetchImpl = fetch) {
   } catch (e) { return out({ error: String(e.message || e).slice(0, 200) }, 500); }
 }
 /* a captured payment that carries notes.inst: accept it only if it is exactly the next part of a plan we created */
-export async function instPaid(env, fs, info, fetchImpl = fetch) {
+export async function instPaid(env, fs, info, fetchImpl = fetchT) {
   const n = info.notes, uid = String(n.uid || "").slice(0, 80), course = slug(n.course), idx = +n.idx, now = Date.now();
   const seen = await fs.get(`payments/${info.id}`); if (seen && seen.status === "applied") return { duplicate: true };
   const rec = uid && course ? await fs.get(`installments/${instId(uid, course)}`) : null, user = uid ? await fs.get(`users/${uid}`) : null;
@@ -1946,7 +1973,7 @@ export async function instPaid(env, fs, info, fetchImpl = fetch) {
   return { applied: { uid, course, idx }, sent };
 }
 /* cron: reminders (2 days before, on the day, 1 day late) and the lock after the grace days; one message per stage */
-export async function instCron(env, fs, now = Date.now(), fetchImpl = fetch) {
+export async function instCron(env, fs, now = Date.now(), fetchImpl = fetchT) {
   const out = { reminded: 0, locked: 0 }, site = env.SITE || "https://quranicscience.info";
   const rows = await fs.query("installments", [["status", "EQUAL", "active"]], 500);
   for (const rec of rows) {
@@ -2060,7 +2087,7 @@ export async function customToken(sa, uid) {
   return signJWT(sa, { iss: sa.client_email, sub: sa.client_email, aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit", iat: now, exp: now + 3000, uid });
 }
 /* the real Firebase account of an email (so an email-code login opens the SAME account the person made with Google) */
-async function uidByEmail(sa, email, fetchImpl = fetch) {
+async function uidByEmail(sa, email, fetchImpl = fetchT) {
   try {
     const now = Math.floor(Date.now() / 1000);
     const jwt = await signJWT(sa, { iss: sa.client_email, scope: "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/identitytoolkit", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3000 });
@@ -2134,7 +2161,7 @@ export async function cpnRedeem(fs, cv, info) {
   await fs.merge(`couponUse/${cv.code}__${cv.l10}`, { payId: info.id, uid: cv.user.id, course: cv.course, amount: info.amount, cur: info.currency, ts: Date.now() });
   const cd = (await fs.get(`coupons/${cv.code}`)) || {}; await fs.merge(`coupons/${cv.code}`, { used: (cd.used || 0) + 1 });
 }
-export async function authRoute(req, env, url, fetchImpl = fetch, fsIn = null) {
+export async function authRoute(req, env, url, fetchImpl = fetchT, fsIn = null) {
   const cors = { "access-control-allow-origin": corsO(req), "vary": "origin", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json", "cache-control": "no-store" };
   const out = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: cors });
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -2219,8 +2246,8 @@ export async function authRoute(req, env, url, fetchImpl = fetch, fsIn = null) {
   } catch (e) { return out({ error: String(e.message || e).slice(0, 200) }, 500); }
 }
 
-export default {
-  async fetch(req, env, ctx) {
+const H = {
+  async handle(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === "/health") return json({ ok: true });
     /* WhatsApp webhook: remembers when a student messaged us, so our replies in the next 24 h are free */
@@ -2364,5 +2391,18 @@ export default {
     }
     return json({ ok: true, service: "quranic-science-automation" });
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(runCron(env, makeFS(env)).catch(e => console.log("cron error", e.message))); }
+  async scheduled(event, env, ctx) { ctx.waitUntil(runCron(env, makeFS(env)).catch(e => logJ("error", "cron failed", { err: String(e && e.message || e).slice(0, 200) }))); }
+};
+/* the public entry: times every request, logs slow (over 1.5 s) or failed ones as JSON, and never shows an internal error to the visitor */
+export default {
+  async fetch(req, env, ctx) {
+    const t0 = Date.now(), path = (() => { try { return new URL(req.url).pathname; } catch (e) { return ""; } })();
+    let res;
+    try { res = await H.handle(req, env, ctx); }
+    catch (e) { logJ("error", "unhandled", { path, method: req.method, err: String(e && e.message || e).slice(0, 200) }); return json({ error: "Something went wrong. Please try again." }, 500); }
+    const ms = Date.now() - t0;
+    if (ms > 1500 || (res && res.status >= 500)) logJ(res && res.status >= 500 ? "error" : "warn", "request", { path, method: req.method, status: res && res.status, ms });
+    return res;
+  },
+  scheduled: H.scheduled
 };
